@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 import socket
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import AsyncIterator, Dict, Set
 
 from sqlmodel import Session, select
@@ -331,7 +331,7 @@ class ReconOrchestrator:
             self.scan.error = str(e)
             logger.exception("scan %s failed", self.scan.id)
         finally:
-            self.scan.finished_at = datetime.utcnow()
+            self.scan.finished_at = datetime.now(timezone.utc)
             self.session.add(self.scan)
             self.session.commit()
             # Clean up global registry
