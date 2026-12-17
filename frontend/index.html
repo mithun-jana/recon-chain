@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Recon Chain · Multi‑Scan</title>
+  <link rel="icon" href="favicon.ico?v=2" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=2" />
+  <link rel="apple-touch-icon" href="icon-180.png?v=2" />
+  <meta name="theme-color" content="#12191b" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -803,12 +807,44 @@
       background: #2a3a3c;
     }
 
+    .badge.status-redirect {
+      color: #b87400;
+      border-color: #ffd98a;
+      background: #fff4d9;
+    }
+    body.dark .badge.status-redirect {
+      color: #ffb000;
+      border-color: #4a3a12;
+      background: #2e2510;
+    }
+
     .code-val {
       font-family: 'JetBrains Mono', monospace;
       font-size: 12px;
       word-break: break-all;
     }
     .muted { color: #7a8f88; }
+    a.asset-link {
+      color: #0a7cff;
+      text-decoration: none;
+      text-decoration-color: rgba(10, 124, 255, 0.35);
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    a.asset-link:hover { color: #0058c7; text-decoration-color: currentColor; }
+    a.asset-link:visited { color: #6a4bc4; }
+    body.dark a.asset-link {
+      color: #f2f7f5;
+      text-decoration: none;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 3px;
+      text-decoration-color: rgba(77, 219, 181, 0.8);
+    }
+    body.dark a.asset-link:hover {
+      color: #4ddbb5;
+      text-decoration-color: #4ddbb5;
+    }
+    body.dark a.asset-link:visited { color: #ffb000; }
     .empty-state {
       text-align: center;
       padding: 60px 20px;
@@ -1685,7 +1721,7 @@
                 letterSpacing: 0.4,
                 display: "inline-block"
               }
-            }, "v2")
+            }, "v3")
           ),
           React.createElement(
             "div", { className: "theme-switch" },
@@ -1773,6 +1809,41 @@
       );
     }
 
+    // Turn an asset into a clickable http(s) URL, or null if it can't be opened in a browser.
+    const assetHref = (a) => {
+      const v = String(a.value || "").trim();
+      if (!v) return null;
+      let href = null;
+      if (/^https?:\/\//i.test(v)) {
+        href = v;
+      } else if (a.type === "open_port") {
+        const m = v.match(/^(.+):(\d+)$/);
+        if (!m) return null;
+        const secure = ["443", "8443", "9443"].includes(m[2]);
+        href = `${secure ? "https" : "http"}://${v}`;
+      } else if (a.type === "subdomain") {
+        href = `https://${v}`;
+      } else if (a.type === "device") {
+        href = `http://${v}`;
+      } else if (["http_service", "url", "js_file", "directory", "finding"].includes(a.type)) {
+        href = `https://${v.replace(/^\/\//, "")}`;
+      }
+      if (!href) return null;
+      try {
+        const u = new URL(href);
+        return (u.protocol === "http:" || u.protocol === "https:") ? u.href : null;
+      } catch (e) { return null; }
+    };
+
+    // Badge color for an HTTP status code: 2xx green, 3xx amber, 4xx/5xx red, unknown plain.
+    const statusBadgeClass = (code) => {
+      const c = Number(code);
+      if (!c) return "badge";
+      if (c >= 200 && c < 300) return "badge type-http_service";
+      if (c >= 300 && c < 400) return "badge status-redirect";
+      return "badge sev-high";
+    };
+
     function AssetRow({ a, selected, onToggleSelect, onViewScreenshot }) {
       const sev = a.meta?.severity;
       const statusCode = a.meta?.status_code;
@@ -1808,13 +1879,24 @@
           })
         ),
         React.createElement("td", null, React.createElement("span", { className: `badge type-${a.type}` }, a.type)),
-        React.createElement("td", { className: "code-val" }, a.value),
-        React.createElement("td", { className: "muted" }, a.source || "unknown"),
+        React.createElement("td", { className: "code-val" },
+          assetHref(a)
+            ? React.createElement("a", {
+                className: "asset-link",
+                href: assetHref(a),
+                target: "_blank",
+                rel: "noopener noreferrer",
+                title: `Open ${assetHref(a)} in a new tab`,
+                onClick: (e) => e.stopPropagation()
+              }, a.value)
+            : a.value
+        ),
+        React.createElement("td", null, React.createElement("span", { className: "badge" }, a.source || "unknown")),
         React.createElement(
           "td", null,
           isDirectory ? [
-            React.createElement("span", { key: "status", className: "badge" }, `HTTP ${statusCode || '?'}`),
-            a.meta?.content_length && React.createElement("span", { key: "size", className: "muted", style: { marginLeft: '4px' } },
+            React.createElement("span", { key: "status", className: statusBadgeClass(statusCode) }, `HTTP ${statusCode || '?'}`),
+            a.meta?.content_length && React.createElement("span", { key: "size", className: "badge type-url" },
               `${a.meta.content_length} bytes`
             )
           ] :
@@ -1854,7 +1936,7 @@
             statusCode && React.createElement(
               "span", {
                 key: "status",
-                className: statusCode >= 200 && statusCode < 300 ? "badge type-http_service" : "badge sev-high"
+                className: statusBadgeClass(statusCode)
               },
               `HTTP ${statusCode}`
             ),
@@ -1958,7 +2040,10 @@
           error ? React.createElement("div", { style: { color: '#ff6b5d', padding: '40px', textAlign: 'center' } }, `Error: ${error}`) :
           React.createElement("img", { src: imageUrl, alt: `Screenshot of ${asset.value}` }),
           React.createElement("div", { className: "modal-url", style: { fontFamily: 'JetBrains Mono', fontSize: 12, color: '#7a8f88', marginTop: 12 } },
-            `URL: ${asset.value}`
+            "URL: ",
+            assetHref(asset)
+              ? React.createElement("a", { className: "asset-link", href: assetHref(asset), target: "_blank", rel: "noopener noreferrer" }, asset.value)
+              : asset.value
           )
         )
       );
@@ -1991,18 +2076,18 @@
     }
 
     function App() {
+      // Light mode is the default. A choice made with the toggle is remembered.
       const [darkMode, setDarkMode] = useState(() => {
-        if (typeof window !== 'undefined') {
-          const stored = localStorage.getItem('recon_dark_mode');
-          if (stored !== null) return stored === 'true';
-          return window.matchMedia('(prefers-color-scheme: dark)').matches;
-        }
+        try {
+          const stored = localStorage.getItem('recon_theme_pref');
+          if (stored !== null) return stored === 'dark';
+        } catch (e) {}
         return false;
       });
 
       useEffect(() => {
         document.body.classList.toggle('dark', darkMode);
-        localStorage.setItem('recon_dark_mode', JSON.stringify(darkMode));
+        try { localStorage.setItem('recon_theme_pref', darkMode ? 'dark' : 'light'); } catch (e) {}
       }, [darkMode]);
 
       const [config, setConfig] = useState({
