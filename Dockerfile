@@ -99,9 +99,10 @@ LABEL org.opencontainers.image.title="recon-chain" \
 
 # - nmap: service/version enrichment stage
 # - libpcap0.8: naabu's runtime dependency (SYN scan mode)
+# - libatomic1: required by Playwright's bundled Node driver (screenshots)
 # - curl: container healthcheck + tini download below
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    nmap curl ca-certificates libpcap0.8 \
+    nmap curl ca-certificates libpcap0.8 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # tini (PID 1 init) - fetched as a static binary rather than via apt, since
