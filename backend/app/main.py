@@ -4,11 +4,12 @@ import asyncio
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import IntegrityError
 from fastapi.responses import FileResponse
 from sqlmodel import Session, select
 
@@ -108,7 +109,7 @@ async def stop_scan(scan_id: int, session: Session = Depends(get_session)):
 
     scan.status = ScanStatus.failed
     scan.error = "Stopped by user"
-    scan.finished_at = datetime.utcnow()
+    scan.finished_at = datetime.now(timezone.utc)
     session.add(scan)
     session.commit()
 
@@ -264,9 +265,16 @@ def list_wordlists(session: Session = Depends(get_session)):
 
 @app.post("/projects", response_model=Project, dependencies=[Depends(require_api_key)])
 def create_project(name: str, description: Optional[str] = None, session: Session = Depends(get_session)):
+    name = name.strip()
+    if not name:
+        raise HTTPException(400, "Project name cannot be empty")
     project = Project(name=name, description=description)
     session.add(project)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, f"A project named '{name}' already exists")
     session.refresh(project)
     return project
 
