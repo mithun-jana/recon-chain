@@ -4,13 +4,18 @@ Core data models.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
 from pydantic import field_validator
 from sqlalchemy import JSON, Column
 from sqlmodel import Field, SQLModel
+
+
+def utcnow() -> datetime:
+    """Timezone-aware UTC now (newer sqlmodel rejects naive datetimes)."""
+    return datetime.now(timezone.utc)
 
 
 class ScopeMode(str, Enum):
@@ -86,7 +91,7 @@ class Project(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True)
     description: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class Scan(SQLModel, table=True):
@@ -97,7 +102,7 @@ class Scan(SQLModel, table=True):
     scope_mode: ScopeMode
     config_json: dict = Field(sa_column=Column(JSON))
     status: ScanStatus = ScanStatus.queued
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=utcnow)
     finished_at: Optional[datetime] = None
     error: Optional[str] = None
     asset_count: int = 0
@@ -130,7 +135,7 @@ class Asset(SQLModel, table=True):
     meta: dict = Field(default_factory=dict, sa_column=Column(JSON))
     in_scope: bool = True
     is_new: bool = True
-    discovered_at: datetime = Field(default_factory=datetime.utcnow)
+    discovered_at: datetime = Field(default_factory=utcnow)
 
 
 class Wordlist(SQLModel, table=True):
@@ -138,7 +143,7 @@ class Wordlist(SQLModel, table=True):
     wordlist_id: str = Field(index=True, unique=True)
     original_filename: str
     line_count: int
-    uploaded_at: datetime = Field(default_factory=datetime.utcnow)
+    uploaded_at: datetime = Field(default_factory=utcnow)
 
 
 class ScanRead(SQLModel):
