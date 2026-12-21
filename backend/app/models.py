@@ -51,8 +51,7 @@ STAGE_DEPENDENCIES: dict[Stage, list[Stage]] = {
 
 WILDCARD_ONLY_STAGES = {Stage.subdomain_enum}
 
-# device_scan (host discovery + MAC/hostname lookup across a CIDR block)
-# only makes sense - and is only allowed to run - when scope_mode is cidr.
+
 CIDR_ONLY_STAGES = {Stage.device_scan}
 
 
@@ -69,7 +68,6 @@ class FuzzEngine(str, Enum):
     ffuf = "ffuf"
     feroxbuster = "feroxbuster"
     dirsearch = "dirsearch"
-    python = "python"
 
 
 class ScanConfig(SQLModel):
@@ -85,6 +83,10 @@ class ScanConfig(SQLModel):
     wordlist_id: Optional[str] = None
     fuzz_extensions: list[str] = Field(default_factory=list)
     fuzz_engine: FuzzEngine = FuzzEngine.auto
+    fuzz_recursive: bool = False
+    rate_limit_enabled: bool = False
+    rate_limit: int = Field(default=0, ge=0) 
+   
 
 
 class Project(SQLModel, table=True):
@@ -107,7 +109,7 @@ class Scan(SQLModel, table=True):
     error: Optional[str] = None
     asset_count: int = 0
 
-    # NEW: JSON-encoded list of stage ids, e.g. '["subdomain_enum", "http_probe"]'
+   
     enabled_stages: Optional[str] = Field(default=None)
 
 
