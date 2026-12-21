@@ -1,9 +1,10 @@
 """
-Directory / content discovery (fuzzing) 
+Directory / content discovery (fuzzing)
 """
 from __future__ import annotations
 
 import functools
+import json
 import os
 import re
 import shutil
@@ -11,31 +12,23 @@ import subprocess as _subprocess
 import sys
 import asyncio
 import tempfile
-import uuid
 import logging
 from typing import AsyncIterator, Dict, Optional
-
-import httpx
+from urllib.parse import urlparse
 
 from app.models import ScanConfig, FuzzEngine
-from app.tools.base import ConcurrencyLimiter, RateLimiter, RawResult, run_cmd_streaming, which
+from app.tools.base import RateLimiter, RawResult, run_cmd_streaming, which
 from app.wordlists import load_wordlist_words, get_wordlist_path
 
 logger = logging.getLogger("recon.dir_fuzz")
 
 
-FFUF_LINE_RE = re.compile(
-    r"^(?P<word>\S+)\s+\[Status:\s*(?P<status>\d+),\s*Size:\s*(?P<size>\d+),"
-    r"\s*Words:\s*(?P<words>\d+),\s*Lines:\s*(?P<lines>\d+)"
-)
-
-
 FEROX_LINE_RE = re.compile(
-    r"^(?P<status>\d+)\s+\S+\s+(?P<lines>\d+)l\s+(?P<words>\d+)w\s+(?P<size>\d+)c\s+(?P<url>\S+)$"
+    r"^(?P<status>\d+)\s+\S+\s+(?P<lines>\d+)l\s+(?P<words>\d+)w\s+(?P<size>\d+)c\s+(?P<url>\S+)"
+    r"(?:\s+=>\s+(?P<redirect>\S+))?\s*$"
 )
 
 DEFAULT_STATUS_ALLOWLIST = {200, 201, 204, 301, 302, 307, 308, 401, 403}
-
 
 SCAN_PROGRESS: Dict[int, dict] = {}
 
@@ -61,12 +54,36 @@ def _write_chunk_wordlist(words: list[str]) -> str:
     return path
 
 
-async def _via_ffuf(base_url: str, wordlist_path: str, extensions: list[str], threads: int = 20, scan_id: Optional[int] = None) -> AsyncIterator[RawResult]:
+def _rate_limit_flag(engine: str, enabled: bool, rate: int) -> list[str]:
+
+    if not enabled or not rate or rate <= 0:
+        return []
+    r = str(int(rate))
+    if engine == "ffuf":
+        return ["-rate", r]
+    if engine == "feroxbuster":
+        return ["--rate-limit", r]
+    if engine == "dirsearch":
+        return ["--max-rate", r]
+    return []
+
+
+async def _via_ffuf(
+    base_url: str,
+    wordlist_path: str,
+    extensions: list[str],
+    threads: int = 20,
+    recursive: bool = False,
+    rate_limit_enabled: bool = False,
+    rate_limit: int = 0,
+    scan_id: Optional[int] = None,
+) -> AsyncIterator[RawResult]:
     safe_threads = max(1, min(threads, 80))
+    target_url = f"{base_url.rstrip('/')}/FUZZ"
     cmd = [
-        "ffuf", "-u", f"{base_url.rstrip('/')}/FUZZ", "-w", wordlist_path,
+        "ffuf", "-u", target_url, "-w", wordlist_path,
         "-mc", ",".join(str(c) for c in sorted(DEFAULT_STATUS_ALLOWLIST)),
-        "-noninteractive", "-s",
+        "-noninteractive", "-s", "-json",
         "-t", str(safe_threads),
         "-p", "0.25",
         "-timeout", "5",
@@ -74,26 +91,45 @@ async def _via_ffuf(base_url: str, wordlist_path: str, extensions: list[str], th
     ]
     if extensions:
         cmd += ["-e", ",".join("." + e.lstrip(".") for e in extensions)]
+    if recursive:
+        cmd += ["-recursion", "-recursion-strategy", "greedy"]
+    cmd += _rate_limit_flag("ffuf", rate_limit_enabled, rate_limit)
 
     logger.info("dir_fuzz: running ffuf on %s with cmd: %s", base_url, " ".join(cmd))
     async for line in run_cmd_streaming(cmd, timeout=600):
-        m = FFUF_LINE_RE.match(line.strip())
-        if not m:
+        line = line.strip()
+        if not line.startswith("{"):
             continue
-        path = m.group("word")
+        try:
+            obj = json.loads(line)
+            url = obj["url"]
+            status = int(obj["status"])
+            length = int(obj.get("length", 0))
+        except (ValueError, KeyError, TypeError):
+            continue
         yield RawResult(
             type="directory",
-            value=f"{base_url.rstrip('/')}/{path}",
+            value=url,
             source="ffuf",
             parent_value=base_url,
             meta={
-                "status_code": int(m.group("status")),
-                "content_length": int(m.group("size")),
+                "status_code": status,
+                "content_length": length,
+                "redirect_location": obj.get("redirectlocation") or None,
             },
         )
 
 
-async def _via_feroxbuster(base_url: str, wordlist_path: str, extensions: list[str], threads: int = 20, scan_id: Optional[int] = None) -> AsyncIterator[RawResult]:
+async def _via_feroxbuster(
+    base_url: str,
+    wordlist_path: str,
+    extensions: list[str],
+    threads: int = 20,
+    recursive: bool = False,
+    rate_limit_enabled: bool = False,
+    rate_limit: int = 0,
+    scan_id: Optional[int] = None,
+) -> AsyncIterator[RawResult]:
     safe_threads = max(1, min(threads, 80))
     status_codes = ",".join(str(c) for c in sorted(DEFAULT_STATUS_ALLOWLIST))
     cmd = [
@@ -101,11 +137,15 @@ async def _via_feroxbuster(base_url: str, wordlist_path: str, extensions: list[s
         "--insecure",
         "-s", status_codes,
         "-t", str(safe_threads),
-        "--rate-limit", "4",
         "--timeout", "5",
     ]
     if extensions:
         cmd += ["-x", ",".join(e.lstrip(".") for e in extensions)]
+    if not recursive:
+        cmd += ["--no-recursion"]
+
+  
+    cmd += _rate_limit_flag("feroxbuster", rate_limit_enabled, rate_limit)
 
     logger.info("dir_fuzz: running feroxbuster on %s with cmd: %s", base_url, " ".join(cmd))
     async for line in run_cmd_streaming(cmd, timeout=600):
@@ -115,6 +155,8 @@ async def _via_feroxbuster(base_url: str, wordlist_path: str, extensions: list[s
         m = FEROX_LINE_RE.match(line)
         if not m:
             continue
+        if m.group("url").rstrip("/") == base_url.rstrip("/"):
+            continue
         yield RawResult(
             type="directory",
             value=m.group("url"),
@@ -123,13 +165,13 @@ async def _via_feroxbuster(base_url: str, wordlist_path: str, extensions: list[s
             meta={
                 "status_code": int(m.group("status")),
                 "content_length": int(m.group("size")),
+                "redirect_location": m.group("redirect"),
             },
         )
 
 
 @functools.lru_cache(maxsize=1)
 def _resolve_dirsearch_cmd_prefix() -> Optional[list[str]]:
-
     path = shutil.which("dirsearch")
     if path:
         try:
@@ -161,7 +203,6 @@ def dirsearch_available() -> bool:
 
 
 def _parse_size_to_bytes(size_str: str) -> int:
-    
     try:
         m = re.match(r"([\d.]+)\s*(B|KB|MB|GB)?", size_str.strip().upper())
         if not m:
@@ -172,8 +213,10 @@ def _parse_size_to_bytes(size_str: str) -> int:
     except Exception:
         return 0
 
+
 DIRSEARCH_LINE_RE = re.compile(
     r"^\[\d{2}:\d{2}:\d{2}\]\s+(?P<status>\d{3})\s+-\s+(?P<size>\S+)\s+-\s+(?P<url>\S+)"
+    r"(?:\s+->\s+(?P<redirect>\S+))?"
 )
 
 
@@ -183,9 +226,11 @@ async def _via_dirsearch(
     extensions: list[str],
     threads: int,
     rate_limit_per_sec: int,
+    recursive: bool = False,
+    rate_limit_enabled: bool = False,
+    rate_limit: int = 0,
     scan_id: Optional[int] = None,
 ) -> AsyncIterator[RawResult]:
-   
     cmd_prefix = _resolve_dirsearch_cmd_prefix()
     if not cmd_prefix:
         raise RuntimeError(
@@ -195,19 +240,21 @@ async def _via_dirsearch(
 
     status_codes = ",".join(str(c) for c in sorted(DEFAULT_STATUS_ALLOWLIST))
     safe_threads = max(1, min(threads, 100))
-    
 
     cmd = cmd_prefix + [
         "-u", base_url,
         "-w", wordlist_path,
-        "-q",                       
+        "-q",
         "--no-color",
         "-t", str(safe_threads),
-        "-i", status_codes,        
+        "-i", status_codes,
         "--timeout", "5",
     ]
     if extensions:
-        cmd += ["-e", ",".join(e.lstrip(".") for e in extensions)]
+        cmd += ["-e", ",".join(e.lstrip(".") for e in extensions), "-f"]
+    if recursive:
+        cmd += ["-r"]
+    cmd += _rate_limit_flag("dirsearch", rate_limit_enabled, rate_limit)
 
     logger.info("dir_fuzz: running dirsearch on %s with cmd: %s", base_url, " ".join(cmd))
 
@@ -237,78 +284,72 @@ async def _via_dirsearch(
             meta={
                 "status_code": status,
                 "content_length": _parse_size_to_bytes(m.group("size")),
+                "redirect_location": m.group("redirect"),
             },
         )
 
 
-async def _via_python(
+async def _fuzz_target(
+    selected: str,
     base_url: str,
-    words: list[str],
-    extensions: list[str],
+    chunks: list[list[str]],
+    config: ScanConfig,
     rate: RateLimiter,
-    concurrency: int,
+    recursive: bool,
+    rate_limit_enabled: bool,
+    rate_limit: int,
+    scan_id: Optional[int],
 ) -> AsyncIterator[RawResult]:
-
-    async with httpx.AsyncClient(verify=False) as client:
-        fake_path = f"{base_url.rstrip('/')}/__recon_nonexistent_{uuid.uuid4().hex[:12]}__"
+    for chunk in chunks:
+        if not chunk:
+            continue
+        tmp_path = None
         try:
-            baseline_resp = await client.get(fake_path, timeout=5, follow_redirects=True)
-            baseline_status, baseline_len = baseline_resp.status_code, len(baseline_resp.content or b"")
-        except Exception:
-            baseline_status, baseline_len = 0, -1
-
-        baseline_location = None
-        try:
-            if 300 <= baseline_status < 400:
-                baseline_location = baseline_resp.headers.get("location")
-        except Exception:
-            pass
-
-        limiter = ConcurrencyLimiter(concurrency)
-        results: list[RawResult] = []
-
-        async def check(word: str):
-            async with limiter:
-                await rate.wait()
-                url = f"{base_url.rstrip('/')}/{word}"
-                try:
-                    resp = await client.get(url, timeout=5, follow_redirects=False)
-                except Exception:
-                    return
-                if resp.status_code not in DEFAULT_STATUS_ALLOWLIST:
-                    return
-                content_len = len(resp.content or b"")
-
-                if resp.status_code == baseline_status:
-                    if 300 <= resp.status_code < 400:
-                        if resp.headers.get("location") == baseline_location:
-                            return
-                    elif abs(content_len - baseline_len) < 25:
-                        return
-
-                results.append(RawResult(
-                    type="directory", value=url, source="python-fuzzer",
-                    parent_value=base_url,
-                    meta={"status_code": resp.status_code, "content_length": content_len},
-                ))
-
-        chunk_size = concurrency * 4
-        pending = []
-        for word in words:
-            pending.append(word)
-            if len(pending) >= chunk_size:
-                for w in pending:
-                    await check(w)
-                for r in results:
+            if selected == "ffuf":
+                tmp_path = _write_chunk_wordlist(chunk)
+                async for r in _via_ffuf(
+                    base_url, tmp_path, config.fuzz_extensions,
+                    config.max_concurrency,
+                    recursive=recursive,
+                    rate_limit_enabled=rate_limit_enabled,
+                    rate_limit=rate_limit,
+                    scan_id=scan_id,
+                ):
                     yield r
-                results.clear()
-                pending.clear()
-                await asyncio.sleep(0.25)
-
-        for w in pending:
-            await check(w)
-        for r in results:
-            yield r
+            elif selected == "feroxbuster":
+                tmp_path = _write_chunk_wordlist(chunk)
+                async for r in _via_feroxbuster(
+                    base_url, tmp_path, config.fuzz_extensions,
+                    config.max_concurrency,
+                    recursive=recursive,
+                    rate_limit_enabled=rate_limit_enabled,
+                    rate_limit=rate_limit,
+                    scan_id=scan_id,
+                ):
+                    yield r
+            elif selected == "dirsearch":
+                tmp_path = _write_chunk_wordlist(chunk)
+                async for r in _via_dirsearch(
+                    base_url, tmp_path, config.fuzz_extensions,
+                    config.max_concurrency, config.rate_limit_per_sec,
+                    recursive=recursive,
+                    rate_limit_enabled=rate_limit_enabled,
+                    rate_limit=rate_limit,
+                    scan_id=scan_id,
+                ):
+                    yield r
+            else:
+                raise RuntimeError(f"unknown fuzz engine: {selected}")
+        except Exception as e:
+            logger.warning("dir_fuzz: chunk failed for %s: %s (skipping chunk)", base_url, e)
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            if scan_id is not None and scan_id in SCAN_PROGRESS:
+                SCAN_PROGRESS[scan_id]["tried"] += len(chunk)
 
 
 async def run(config: ScanConfig, base_urls: list[str], scan_id: Optional[int] = None) -> AsyncIterator[RawResult]:
@@ -339,7 +380,6 @@ async def run(config: ScanConfig, base_urls: list[str], scan_id: Optional[int] =
     ferox_verified = which("feroxbuster", verify_contains="feroxbuster")
     dirsearch_verified = dirsearch_available()
 
-    # Resolve which engine this run will actually use.
     if engine == FuzzEngine.dirsearch:
         if not dirsearch_verified:
             raise RuntimeError(
@@ -355,69 +395,52 @@ async def run(config: ScanConfig, base_urls: list[str], scan_id: Optional[int] =
         if not ferox_verified:
             raise RuntimeError("fuzz_engine='feroxbuster' was selected but feroxbuster isn't installed/on PATH.")
         selected = "feroxbuster"
-    elif engine == FuzzEngine.python:
-        selected = "python"
-    else:  
-
-        if ferox_verified:
-            selected = "feroxbuster"
+    else: 
+        if dirsearch_verified:
+            selected = "dirsearch"
         elif ffuf_verified:
             selected = "ffuf"
+        elif ferox_verified:
+            selected = "feroxbuster"
         else:
-            selected = "python"
+            raise RuntimeError(
+                "fuzz_engine='auto' but none of dirsearch, ffuf, or feroxbuster "
+                "is installed. Install one of them or pick an engine explicitly."
+            )
 
     logger.info("dir_fuzz: using engine=%s for this scan", selected)
 
-    
     if selected == "dirsearch":
-        
         chunk_size = max(150, total_words // 10)
     else:
-       
         chunk_size = max(50, total_words // 20)
     chunks = _chunked(words, chunk_size)
 
     rate = RateLimiter(config.rate_limit_per_sec)
 
-    for i, base_url in enumerate(base_urls):
-        if i > 0:
+    recursive = bool(getattr(config, "fuzz_recursive", False))
+    rate_limit_enabled = bool(getattr(config, "rate_limit_enabled", False))
+    rate_limit = int(getattr(config, "rate_limit", 0) or 0)
+    logger.info(
+        "dir_fuzz: recursive=%s rate_limit_enabled=%s rate_limit=%d",
+        recursive, rate_limit_enabled, rate_limit,
+    )
+
+    first = True
+    for root_url in base_urls:
+        if not first:
             await asyncio.sleep(0.5)
+        first = False
 
-        logger.info("dir_fuzz: fuzzing %s (target %d/%d)", base_url, i + 1, len(base_urls))
-        if scan_id is not None:
-            SCAN_PROGRESS[scan_id]["target"] = base_url
+        logger.info("dir_fuzz: fuzzing %s", root_url)
+        if scan_id is not None and scan_id in SCAN_PROGRESS:
+            SCAN_PROGRESS[scan_id]["target"] = root_url
 
-        for chunk in chunks:
-            if not chunk:
-                continue
-            tmp_path = None
-            try:
-                if selected == "ffuf":
-                    tmp_path = _write_chunk_wordlist(chunk)
-                    async for r in _via_ffuf(base_url, tmp_path, config.fuzz_extensions, config.max_concurrency, scan_id=scan_id):
-                        yield r
-                elif selected == "feroxbuster":
-                    tmp_path = _write_chunk_wordlist(chunk)
-                    async for r in _via_feroxbuster(base_url, tmp_path, config.fuzz_extensions, config.max_concurrency, scan_id=scan_id):
-                        yield r
-                elif selected == "dirsearch":
-                    tmp_path = _write_chunk_wordlist(chunk)
-                    async for r in _via_dirsearch(
-                        base_url, tmp_path, config.fuzz_extensions,
-                        config.max_concurrency, config.rate_limit_per_sec, scan_id=scan_id,
-                    ):
-                        yield r
-                else:
-                    async for r in _via_python(base_url, chunk, config.fuzz_extensions, rate, config.max_concurrency):
-                        yield r
-            except Exception as e:
-                logger.warning("dir_fuzz: chunk failed for %s: %s (skipping chunk)", base_url, e)
-
-            finally:
-                if tmp_path:
-                    try:
-                        os.unlink(tmp_path)
-                    except OSError:
-                        pass
-                if scan_id is not None:
-                    SCAN_PROGRESS[scan_id]["tried"] += len(chunk)
+        async for r in _fuzz_target(
+            selected, root_url, chunks, config, rate,
+            recursive=recursive,
+            rate_limit_enabled=rate_limit_enabled,
+            rate_limit=rate_limit,
+            scan_id=scan_id,
+        ):
+            yield r
