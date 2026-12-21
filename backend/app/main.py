@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from datetime import datetime, timezone
 from typing import Dict, Optional
 
@@ -12,11 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import IntegrityError
 from fastapi.responses import FileResponse
 from sqlmodel import Session, select
+from pydantic import BaseModel
 
 from app.auth import auth_enabled, require_api_key
 from app.database import get_session, init_db, engine
-from app.models import Asset, Project, Scan, ScanConfig, ScanStatus, Wordlist, ScanRead
-from app.orchestrator import ReconOrchestrator
+from app.models import (
+    Asset, Project, Scan, ScanConfig, ScanStatus, Wordlist, ScanRead, AssetType,
+)
+from app.orchestrator import ReconOrchestrator, get_stage_progress, clear_stage_progress
 from app.tools import dir_fuzz
 from app.wordlists import save_uploaded_wordlist
 
@@ -28,13 +30,13 @@ logger = logging.getLogger("recon.api")
 
 app = FastAPI(title="Recon Chain API")
 
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 @app.on_event("startup")
 def on_startup():
@@ -64,7 +66,6 @@ async def create_scan(
     name: Optional[str] = None,
     project_id: Optional[int] = None,
 ):
-    # Serialize enabled stages to JSON so the UI can render them as badges later
     stages_json = json.dumps([
         s.value if hasattr(s, "value") else str(s)
         for s in config.enabled_stages
@@ -95,7 +96,7 @@ async def stop_scan(scan_id: int, session: Session = Depends(get_session)):
     scan = session.get(Scan, scan_id)
     if not scan:
         raise HTTPException(404, "scan not found")
-    if scan.status == ScanStatus.completed or scan.status == ScanStatus.failed:
+    if scan.status in (ScanStatus.completed, ScanStatus.failed):
         raise HTTPException(400, "scan is already finished")
 
     from app.orchestrator import _running_scans
@@ -112,7 +113,6 @@ async def stop_scan(scan_id: int, session: Session = Depends(get_session)):
     scan.finished_at = datetime.now(timezone.utc)
     session.add(scan)
     session.commit()
-
     return {"status": "stopped"}
 
 
@@ -173,16 +173,28 @@ def get_assets(
     type: Optional[str] = None,
     stage: Optional[str] = None,
     source: Optional[str] = None,
-    status_code: Optional[int] = None,
-    search: Optional[str] = Query(None, description="substring match on value"),
-    tech: Optional[str] = Query(None, description="filter http_service rows containing this tech"),
-    min_severity: Optional[str] = Query(None, description="for js_file/finding rows: info|medium|high"),
+    status_code: Optional[str] = None,
+    search: Optional[str] = Query(None),
+    tech: Optional[str] = Query(None),
+    min_severity: Optional[str] = Query(None),
     is_new: Optional[bool] = None,
-    since_id: Optional[int] = Query(None, description="only return assets with id > since_id, for incremental polling"),
+    since_id: Optional[int] = Query(None),
 ):
     query = select(Asset).where(Asset.scan_id == scan_id)
+
     if type:
-        query = query.where(Asset.type == type)
+        type_list = [t.strip() for t in type.split(",") if t.strip()]
+        enum_list = []
+        for t in type_list:
+            try:
+                enum_list.append(AssetType(t))
+            except ValueError:
+                pass
+        if len(enum_list) == 1:
+            query = query.where(Asset.type == enum_list[0])
+        elif enum_list:
+            query = query.where(Asset.type.in_(enum_list))
+
     if stage:
         query = query.where(Asset.stage == stage)
     if source:
@@ -196,8 +208,15 @@ def get_assets(
 
     assets = session.exec(query.order_by(Asset.id)).all()
 
-    if status_code is not None:
-        assets = [a for a in assets if a.meta.get("status_code") == status_code]
+    if status_code:
+        statuses = set()
+        for s in status_code.split(","):
+            s = s.strip()
+            if s.isdigit():
+                statuses.add(int(s))
+        if statuses:
+            assets = [a for a in assets if int(a.meta.get("status_code", -1) or -1) in statuses]
+
     if tech:
         assets = [a for a in assets if tech.lower() in [t.lower() for t in a.meta.get("tech", [])]]
     if min_severity:
@@ -224,6 +243,35 @@ def get_summary(scan_id: int, session: Session = Depends(get_session)):
     }
 
 
+# NEW: unified live-progress endpoint (all stages + dir_fuzz)
+@app.get("/scans/{scan_id}/progress", dependencies=[Depends(require_api_key)])
+def get_scan_progress(scan_id: int, session: Session = Depends(get_session)):
+    scan = session.get(Scan, scan_id)
+    if not scan:
+        raise HTTPException(404, "scan not found")
+
+    stage_prog = get_stage_progress(scan_id)
+    fuzz_prog = dir_fuzz.get_progress(scan_id)
+
+    # If the scan is finished but registry was cleared, synthesize a terminal state
+    if not stage_prog and scan.status in (ScanStatus.completed, ScanStatus.failed):
+        stage_prog = {
+            "stage": None,
+            "detail": "completed" if scan.status == ScanStatus.completed else (scan.error or "failed"),
+            "assets": scan.asset_count,
+            "updated_at": None,
+        }
+
+    return {
+        "active": scan.status in (ScanStatus.running, ScanStatus.queued) or stage_prog is not None,
+        "status": scan.status,
+        "asset_count": scan.asset_count,
+        "stage": stage_prog,
+        "dir_fuzz": fuzz_prog if fuzz_prog else None,
+    }
+
+
+# Kept for backward compatibility
 @app.get("/scans/{scan_id}/dir_fuzz_progress", dependencies=[Depends(require_api_key)])
 def get_dir_fuzz_progress(scan_id: int):
     progress = dir_fuzz.get_progress(scan_id)
@@ -308,3 +356,32 @@ def delete_project(project_id: int, session: Session = Depends(get_session)):
     session.delete(project)
     session.commit()
     return {"status": "deleted", "scans_deleted": deleted_scans}
+
+
+class ProjectRename(BaseModel):
+    name: str
+
+
+@app.patch("/projects/{project_id}", response_model=Project, dependencies=[Depends(require_api_key)])
+def rename_project(
+    project_id: int,
+    payload: ProjectRename,
+    session: Session = Depends(get_session),
+):
+    project = session.get(Project, project_id)
+    if not project:
+        raise HTTPException(404, "Project not found")
+    new_name = payload.name.strip()
+    if not new_name:
+        raise HTTPException(400, "Project name cannot be empty")
+    if new_name == project.name:
+        return project
+    project.name = new_name
+    session.add(project)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, f"A project named '{new_name}' already exists")
+    session.refresh(project)
+    return project
