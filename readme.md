@@ -1,7 +1,7 @@
 <div align="center">
 
 # recon-chain
-**🔍 Multi-stage reconnaissance chain v3**
+**🔍 Multi-stage reconnaissance chain v4**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg?style=for-the-badge)](https://www.python.org/downloads/)
@@ -32,10 +32,10 @@ wsl --install
 ```
 ## 📸 Screenshots
 
-### Interface
+### Lightmode
 ![Interface](backend/screenshots/dashboard.png)
-### scan
-![Fish Shell](backend/screenshots/scan.png)
+### Darkmode
+![Fish Shell](backend/screenshots/dark.png)
 ### history
 ![screenshot](backend/screenshots/history.png)
 ---
