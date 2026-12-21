@@ -29,6 +29,15 @@
 # under; if you deliberately switched Docker Desktop to "Windows
 # containers" mode, switch it back to "Linux containers" (the default) to
 # use this image.
+#
+# DNS NOTE: Docker bind-mounts /etc/resolv.conf read-only into build
+# containers, so you CANNOT override DNS with `RUN echo ... > /etc/resolv.conf`
+# inside the Dockerfile - it fails with "Read-only file system". If you hit
+# transient DNS failures during build (curl exit 6), configure DNS on the
+# Docker daemon side instead:
+#   - daemon.json: {"dns": ["8.8.8.8", "1.1.1.1"]}  (then restart docker)
+#   - or per-build: docker build --dns 8.8.8.8 --dns 1.1.1.1 .
+# All curl calls below use --retry-all-errors to ride out transient blips.
 
 ########################################
 # Stage 1: build the Go-based recon tools
@@ -50,21 +59,43 @@ ENV GOBIN=/out
 # means future minimum-Go-version bumps in these tools won't break the
 # build again - Go just fetches the right toolchain on demand.
 ENV GOTOOLCHAIN=auto
+# Fewer parallel compile jobs = lower peak memory (avoids "signal: killed" on small Docker Desktop VMs).
+ENV GOFLAGS="-p=2"
 RUN mkdir -p /out
 
-# Pure-Go tools - fast, no CGO required.
-RUN go install -v github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest
-RUN go install -v github.com/projectdiscovery/httpx/cmd/httpx@latest
-RUN go install -v github.com/projectdiscovery/dnsx/cmd/dnsx@latest
-RUN go install -v github.com/ffuf/ffuf/v2@latest
-RUN go install -v github.com/lc/gau/v2/cmd/gau@latest
+# Helper: try each version reference in order (newest first, then a pinned
+# older release), and NEVER fail the whole image build if a tool cannot be
+# compiled - the app falls back to its Python implementation for that tool
+# (see header comment). A loud WARNING is printed so it is easy to spot.
+COPY <<"EOF" /usr/local/bin/goinstall
+#!/bin/sh
+for ref in "$@"; do
+  echo ">>> go install $ref"
+  if go install -v "$ref"; then exit 0; fi
+  echo ">>> FAILED: $ref"
+done
+echo "WARNING: could not build $1 - the app will use its Python fallback for this tool" >&2
+exit 0
+EOF
+RUN chmod +x /usr/local/bin/goinstall
 
-# CGO-based tools. If either of these fails to build on some future Go/
-# toolchain combination, comment the line out - the app falls back to its
-# Python port-scan/crawl implementations automatically (see app/tools/
-# port_scan.py and katana_crawl.py).
-RUN CGO_ENABLED=1 go install -v github.com/projectdiscovery/naabu/v2/cmd/naabu@latest
-RUN CGO_ENABLED=1 go install -v github.com/projectdiscovery/katana/cmd/katana@latest
+# Pure-Go tools - fast, no CGO required.
+RUN goinstall github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.6.7
+RUN goinstall github.com/projectdiscovery/httpx/cmd/httpx@latest github.com/projectdiscovery/httpx/cmd/httpx@v1.6.9
+RUN goinstall github.com/projectdiscovery/dnsx/cmd/dnsx@latest github.com/projectdiscovery/dnsx/cmd/dnsx@v1.2.1
+RUN goinstall github.com/ffuf/ffuf/v2@latest github.com/ffuf/ffuf/v2@v2.1.0
+RUN goinstall github.com/lc/gau/v2/cmd/gau@latest github.com/lc/gau/v2/cmd/gau@v2.2.4
+
+# CGO-based tools (need libpcap, installed above).
+RUN CGO_ENABLED=1 goinstall github.com/projectdiscovery/naabu/v2/cmd/naabu@latest github.com/projectdiscovery/naabu/v2/cmd/naabu@v2.3.1
+RUN CGO_ENABLED=1 goinstall github.com/projectdiscovery/katana/cmd/katana@latest github.com/projectdiscovery/katana/cmd/katana@v1.1.0
+
+# Print what actually got built so a silent DNS failure during `go install`
+# is visible in the build log instead of just missing tools at runtime.
+RUN echo ">>> Tools built into /out:" && ls -1 /out && \
+    echo ">>> Expected: subfinder httpx dnsx ffuf gau naabu katana" && \
+    echo ">>> Any missing tool = build-host DNS was broken; rebuild with" && \
+    echo ">>>   docker build --dns 8.8.8.8 --dns 1.1.1.1 ."
 
 
 ########################################
@@ -76,17 +107,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl unzip ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
+# NOTE: Do NOT write /etc/resolv.conf here - it is a read-only bind mount
+# during builds (fails with "Read-only file system"). DNS is controlled by
+# the Docker daemon; see header comment.
+#
+# We use --retry-all-errors so transient DNS failures (curl exit 6) are
+# retried rather than aborting the whole build. If retries are exhausted
+# we degrade gracefully: the app falls back to ffuf/Python for dir_fuzz.
 RUN mkdir -p /out && set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
       amd64) fname="x86_64-linux-feroxbuster.zip" ;; \
       arm64) fname="aarch64-linux-feroxbuster.zip" ;; \
-      *) echo "[feroxbuster] unsupported arch '$arch' - skipping, dir_fuzz will use ffuf/Python fallback instead" ; exit 0 ;; \
+      *) echo "[feroxbuster] unsupported arch '$arch' - skipping, dir_fuzz will use ffuf/Python fallback instead"; exit 0 ;; \
     esac; \
-    curl -fsSL -o /tmp/ferox.zip \
-      "https://github.com/epi052/feroxbuster/releases/latest/download/${fname}"; \
-    unzip -o /tmp/ferox.zip -d /out; \
-    chmod +x /out/feroxbuster
+    if curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors \
+         --connect-timeout 15 --max-time 120 \
+         -o /tmp/ferox.zip \
+         "https://github.com/epi052/feroxbuster/releases/latest/download/${fname}"; then \
+        unzip -o /tmp/ferox.zip -d /out; \
+        chmod +x /out/feroxbuster; \
+        echo "[feroxbuster] installed successfully"; \
+    else \
+        echo "[feroxbuster] download failed after retries - dir_fuzz will use ffuf/Python fallback instead"; \
+    fi
 
 
 ########################################
@@ -109,6 +153,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # the package name/availability varies across base-image distros and this
 # way is verified to work regardless. Used for correct signal handling /
 # zombie reaping across the two processes entrypoint.sh supervises.
+#
+# Same retry hardening as the feroxbuster fetch above; tini is a hard
+# requirement for clean `docker stop`, so if this fails the build should
+# fail loudly (no graceful fallback here).
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
@@ -116,7 +164,9 @@ RUN set -eux; \
       arm64) tfile="tini-static-arm64" ;; \
       *) echo "unsupported arch '$arch' for tini" && exit 1 ;; \
     esac; \
-    curl -fsSL -o /usr/bin/tini \
+    curl -fsSL --retry 8 --retry-delay 3 --retry-all-errors \
+      --connect-timeout 15 --max-time 120 \
+      -o /usr/bin/tini \
       "https://github.com/krallin/tini/releases/download/v0.19.0/${tfile}"; \
     chmod +x /usr/bin/tini
 
@@ -125,6 +175,10 @@ RUN set -eux; \
 # image far smaller than building everything in one stage would.
 COPY --from=gotools /out/ /usr/local/bin/
 COPY --from=feroxbuster /out/ /usr/local/bin/
+
+# Print the final tool inventory so missing tools are visible at build time.
+RUN echo ">>> Final /usr/local/bin tools:" && \
+    ls -1 /usr/local/bin/ | grep -E '^(subfinder|httpx|dnsx|ffuf|gau|naabu|katana|feroxbuster)$' || true
 
 WORKDIR /app
 
