@@ -7,1410 +7,105 @@
   <link rel="icon" href="favicon.ico?v=2" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png?v=2" />
   <link rel="apple-touch-icon" href="icon-180.png?v=2" />
-  <meta name="theme-color" content="#12191b" />
+  <meta name="theme-color" content="#1c1b22" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
   <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="icons.js"></script>
+
   <style>
+    .dop-select-wrap { position: relative; width: 100%; }
+    .dop-select-trigger {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 12px 16px; border-radius: 16px; border: 1px solid #dfe6e2;
+      background: #ffffff; color: #1e2b34; font-family: 'Inter', sans-serif;
+      font-size: 14px; font-weight: 500; cursor: pointer; user-select: none;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+      transition: border-color .15s, box-shadow .15s, background-color .15s;
+    }
+    body.dark .dop-select-trigger { background: #262626; border-color: #3a3a3a; color: #f2f2f2; }
+    .dop-select-trigger:hover { border-color: #0284c7; }
+    body.dark .dop-select-trigger:hover { border-color: #38bdf8; }
+    .dop-select-trigger.open, .dop-select-trigger:focus-visible {
+      outline: none; border-color: #0284c7; box-shadow: 0 0 0 3px rgba(14,165,233,0.18);
+    }
+    body.dark .dop-select-trigger.open, body.dark .dop-select-trigger:focus-visible {
+      border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,0.2); background: #2c2c2c;
+    }
+    .dop-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dop-select-chevron {
+      flex-shrink: 0; width: 8px; height: 8px; border-right: 2px solid #7a8f88;
+      border-bottom: 2px solid #7a8f88; transform: rotate(45deg); margin-top: -4px;
+      transition: transform .15s, border-color .15s;
+    }
+    body.dark .dop-select-chevron { border-color: #9e9e9e; }
+    .dop-select-trigger.open .dop-select-chevron {
+      transform: rotate(-135deg); margin-top: 3px; border-color: #0284c7;
+    }
+    body.dark .dop-select-trigger.open .dop-select-chevron { border-color: #38bdf8; }
+    .dop-select-menu {
+      position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 80;
+      padding: 6px; border-radius: 16px; border: 1px solid #dfe6e2; background: #ffffff;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.15); max-height: 260px; overflow-y: auto;
+    }
+    body.dark .dop-select-menu { background: #262626; border-color: #3a3a3a; box-shadow: 0 12px 32px rgba(0,0,0,0.65); }
+    .dop-select-option {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 12px; border-radius: 11px; font-family: 'Inter', sans-serif;
+      font-size: 13px; font-weight: 500; color: #1e2b34; cursor: pointer; user-select: none;
+      transition: background .12s, color .12s;
+    }
+    body.dark .dop-select-option { color: #f2f2f2; }
+    .dop-select-option:hover { background: #eef3f0; }
+    body.dark .dop-select-option:hover { background: #333333; }
+    .dop-select-option.selected { background: #e6f4fb; color: #0284c7; }
+    body.dark .dop-select-option.selected { background: #0c2d3e; color: #38bdf8; }
+    .dop-select-check { font-size: 12px; font-weight: 700; opacity: 0.9; }
 
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    .project-picker .dop-select-wrap { width: auto; }
+    .project-picker .dop-select-trigger {
+      width: auto; padding: 8px 14px; border-radius: 16px; font-size: 13px; gap: 8px;
+    }
+    .project-picker .dop-select-menu { min-width: 190px; right: auto; left: 0; }
 
-    body {
-      font-family: 'Inter', sans-serif;
-      background: #f4f6f5;
-      color: #1e2b34;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
+    /* NEW: live stage-progress bar */
+    .stage-progress {
+      margin-top: 8px; display: flex; flex-direction: column; gap: 6px;
+      padding: 10px 12px; border-radius: 12px; background: rgba(2, 132, 199, 0.06);
+      border: 1px solid rgba(2, 132, 199, 0.18); max-width: 520px;
     }
-    body.dark { background: #12191b; color: #dce6e2; }
-
-    ::selection { background: #ffb00055; color: #0b1210; }
-
-    #root { min-height: 100vh; }
-
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #cdd9d4; border-radius: 20px; }
-    body.dark ::-webkit-scrollbar-thumb { background: #364a44; }
-
-    .app {
-      display: grid;
-      grid-template-columns: 340px 1fr;
-      min-height: 100vh;
+    body.dark .stage-progress {
+      background: rgba(56, 189, 248, 0.08); border-color: rgba(56, 189, 248, 0.25);
     }
-    @media (max-width: 900px) { .app { grid-template-columns: 1fr; } }
-
-    .sidebar {
-      background: #ffffff;
-      border-right: 1px solid #e3eae6;
-      padding: 28px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-      overflow-y: auto;
-      max-height: 100vh;
-    }
-    body.dark .sidebar {
-      background: #1a2224;
-      border-right-color: #24383a;
-    }
-
-    .brand {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-    }
-    .brand-mark {
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 600;
-      font-size: 22px;
-      letter-spacing: -0.5px;
-      background: linear-gradient(135deg, #ffb000, #f57c00);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-    .brand-sub {
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.6px;
-      text-transform: uppercase;
-      color: #7a8f88;
-    }
-
-    .theme-switch {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-left: auto;
-    }
-    .theme-switch .label {
-      font-size: 12px;
-      font-weight: 500;
-      color: #7a8f88;
-    }
-    .toggle-track {
-      width: 44px;
-      height: 24px;
-      background: #e3eae6;
-      border-radius: 40px;
-      position: relative;
-      cursor: pointer;
-    }
-    body.dark .toggle-track { background: #2f3f3f; }
-    .toggle-track .thumb {
-      width: 20px;
-      height: 20px;
-      background: #ffffff;
-      border-radius: 40px;
-      position: absolute;
-      top: 2px;
-      left: 2px;
-      transition: left 0.2s, background 0.2s;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-    }
-    body.dark .toggle-track .thumb { left: 22px; background: #ffb000; }
-
-    .field { margin-bottom: 18px; }
-    .field label {
-      display: block;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #7a8f88;
-      margin-bottom: 5px;
-    }
-
-    input[type="text"],
-    input[type="password"],
-    select {
-      width: 100%;
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      color: #1e2b34;
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-family: 'Inter', sans-serif;
-      transition: border-color 0.12s, box-shadow 0.12s;
-    }
-    body.dark input[type="text"],
-    body.dark input[type="password"],
-    body.dark select {
-      background: #212e30;
-      border-color: #33484a;
-      color: #dce6e2;
-    }
-    input:focus,
-    select:focus {
-      outline: none;
-      border-color: #2d3d42;
-      box-shadow: 0 0 0 3px rgba(45, 61, 66, 0.18);
-    }
-    body.dark input:focus,
-    body.dark select:focus {
-      border-color: #8fa39b;
-      box-shadow: 0 0 0 3px rgba(143, 163, 155, 0.20);
-    }
-
-    .scope-tabs {
-      display: flex;
-      gap: 6px;
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      border-radius: 14px;
-      padding: 4px;
-    }
-    body.dark .scope-tabs {
-      background: #212e30;
-      border-color: #33484a;
-    }
-    .scope-tab {
-      flex: 1;
-      text-align: center;
-      padding: 8px 6px;
-      font-size: 12px;
-      font-weight: 600;
-      font-family: 'Inter', sans-serif;
-      color: #7a8f88;
-      border-radius: 10px;
-      cursor: pointer;
-      user-select: none;
-      transition: background 0.12s, color 0.12s;
-    }
-    .scope-tab:hover:not(.active) { color: #1e2b34; }
-    body.dark .scope-tab:hover:not(.active) { color: #dce6e2; }
-    .scope-tab.active {
-      background: #2d3d42;
-      color: #ffffff;
-    }
-    body.dark .scope-tab.active {
-      background: #3d4d52;
-      color: #ffffff;
-    }
-
-    .chain { display: flex; flex-direction: column; gap: 2px; }
-    .chain-title {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: #7a8f88;
-      margin-bottom: 12px;
-    }
-    .chain-node {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      cursor: pointer;
-      background: transparent;
-      transition: background 0.12s;
-    }
-    .chain-node:hover { background: #f4f6f5; }
-    body.dark .chain-node:hover { background: #212e30; }
-    .chain-node.disabled { opacity: 0.35; cursor: not-allowed; }
-    .chain-node.disabled:hover { background: transparent; }
-    .chain-link {
-      width: 2px;
-      height: 18px;
-      margin-left: 18px;
-      background: #dfe6e2;
-    }
-    body.dark .chain-link { background: #33484a; }
-    .chain-link.active { background: #2d3d42; }
-    body.dark .chain-link.active { background: #8fa39b; }
-    .chain-dot {
-      width: 14px;
-      height: 14px;
-      border-radius: 40px;
-      border: 2px solid #dfe6e2;
-      background: #ffffff;
+    .stage-progress-row { display: flex; align-items: center; gap: 10px; }
+    .stage-progress-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #0284c7;
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.18); animation: sp-pulse 1.4s ease-in-out infinite;
       flex-shrink: 0;
     }
-    body.dark .chain-dot {
-      border-color: #33484a;
-      background: #1a2224;
-    }
-    .chain-node.on .chain-dot {
-      border-color: #2d3d42;
-      background: #2d3d42;
-    }
-    body.dark .chain-node.on .chain-dot {
-      border-color: #8fa39b;
-      background: #8fa39b;
-    }
-    .chain-label {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      font-weight: 500;
-    }
-    .chain-hint {
-      font-size: 10px;
-      color: #7a8f88;
-      margin-left: auto;
-      background: #f4f6f5;
-      padding: 2px 10px;
-      border-radius: 30px;
-    }
-    body.dark .chain-hint { background: #212e30; }
-
-    .btn {
-      background: #2d3d42;
-      color: #ffffff;
-      border: none;
-      padding: 12px 20px;
-      border-radius: 40px;
-      font-weight: 600;
-      font-size: 14px;
-      cursor: pointer;
-      transition: background 0.12s;
-      letter-spacing: 0.2px;
-    }
-    .btn:hover:not(:disabled) { background: #3d4d52; }
-    .btn:active:not(:disabled) { background: #223136; }
-    .btn:disabled {
-      background: #e3eae6;
-      color: #98a8a3;
-      cursor: not-allowed;
-    }
-    body.dark .btn:disabled { background: #2f3f3f; color: #5f7470; }
-
-    .btn-danger {
-      background: #ff6b5d;
-      color: #ffffff;
-      border: none;
-      padding: 8px 16px;
-      border-radius: 40px;
-      font-weight: 600;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .btn-danger:hover { background: #ff4433; }
-    .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-
-    .btn-success {
-      background: #2dd4a7;
-      color: #0b1210;
-      border: none;
-      border-radius: 40px;
-      padding: 6px 16px;
-      font-weight: 600;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .btn-success:hover { background: #24b78f; }
-
-    .btn-ghost {
-      background: #ffffff;
-      border: 1px solid #dfe6e2;
-      color: #5f7470;
-      padding: 6px 14px;
-      border-radius: 30px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: border-color 0.12s, color 0.12s, background 0.12s;
-    }
-    body.dark .btn-ghost {
-      background: #212e30;
-      border-color: #33484a;
-      color: #8fa39b;
-    }
-    .btn-ghost:hover {
-      border-color: #2d3d42;
-      color: #2d3d42;
-      background: #eef3f0;
-    }
-    body.dark .btn-ghost:hover {
-      border-color: #8fa39b;
-      color: #dce6e2;
-      background: #2a3a3c;
-    }
-
-    .wordlist-browse-btn {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 10px 14px;
-      font-size: 13px;
-      font-weight: 600;
-      border-style: dashed;
-      border-width: 1.5px;
-    }
-    .wordlist-spinner {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      border: 2px solid currentColor;
-      border-top-color: transparent;
-      display: inline-block;
-      animation: wordlistSpin 0.7s linear infinite;
-    }
-    @keyframes wordlistSpin { to { transform: rotate(360deg); } }
-
-    .main {
-      padding: 28px 32px;
-      display: flex;
-      flex-direction: column;
-      gap: 22px;
-      overflow-y: auto;
-      max-height: 100vh;
-      background: #ffffff;
-    }
-    body.dark .main { background: #12191b; }
-
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-
-    .status-pill {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      padding: 5px 16px;
-      border-radius: 40px;
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-      color: #7a8f88;
-    }
-    body.dark .status-pill {
-      background: #212e30;
-      border-color: #33484a;
-    }
-    .status-pill.completed {
-      color: #1ba87f;
-      border-color: #2dd4a7;
-      background: #e6f9f3;
-    }
-    body.dark .status-pill.completed {
-      background: #1e3833;
-      color: #4ddbb5;
-    }
-    .status-pill.running {
-      color: #4a5d63;
-      border-color: #8fa39b;
-      background: #eef3f0;
-      animation: pulse 1.5s infinite;
-    }
-    body.dark .status-pill.running {
-      background: #2a3a3c;
-      color: #c4d6d0;
-      border-color: #8fa39b;
-    }
-    .status-pill.failed {
-      color: #d9433a;
-      border-color: #ff6b5d;
-      background: #ffe6e3;
-    }
-    body.dark .status-pill.failed {
-      background: #2e1a18;
-      color: #ff8a7a;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
-
-    .fuzz-progress { max-width: 420px; }
-    .fuzz-progress-label {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #7a8f88;
-      margin-bottom: 5px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .fuzz-progress-track {
-      height: 6px;
-      border-radius: 6px;
-      background: #e3eae6;
-      overflow: hidden;
-    }
-    body.dark .fuzz-progress-track { background: #2f3f3f; }
-    .fuzz-progress-fill {
-      height: 100%;
-      border-radius: 6px;
-      background: #ffb000;
-      transition: width 0.4s ease-out;
-    }
-
-    .summary-row { display: flex; flex-wrap: wrap; gap: 8px; }
-    .summary-chip {
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      border-radius: 40px;
-      padding: 6px 16px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: #5f7470;
-    }
-    body.dark .summary-chip {
-      background: #212e30;
-      border-color: #33484a;
-      color: #a3b5ad;
-    }
-    .summary-chip b { color: #ffb000; font-size: 15px; margin-right: 6px; }
-
-    .filter-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      background: #ffffff;
-      border: 1px solid #dfe6e2;
-      padding: 12px 16px;
-      border-radius: 24px;
-    }
-    body.dark .filter-bar {
-      background: #1a2224;
-      border-color: #24383a;
-    }
-    .filter-bar input,
-    .filter-bar select {
-      width: auto;
-      min-width: 100px;
-      font-size: 12px;
-      padding: 8px 12px;
-      border-radius: 40px;
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      color: #1e2b34;
-    }
-    body.dark .filter-bar input,
-    body.dark .filter-bar select {
-      background: #212e30;
-      border-color: #33484a;
-      color: #dce6e2;
-    }
-    .filter-bar input:focus,
-    .filter-bar select:focus {
-      outline: none;
-      border-color: #2d3d42;
-      box-shadow: 0 0 0 3px rgba(45, 61, 66, 0.18);
-    }
-    body.dark .filter-bar input:focus,
-    body.dark .filter-bar select:focus {
-      border-color: #8fa39b;
-      box-shadow: 0 0 0 3px rgba(143, 163, 155, 0.20);
-    }
-    .filter-bar .sep {
-      width: 1px;
-      height: 28px;
-      background: #e3eae6;
-    }
-    body.dark .filter-bar .sep { background: #33484a; }
-
-    .project-picker {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 4px 3px 10px;
-      background: #ffffff;
-      border: 1px solid #dfe6e2;
-      border-radius: 40px;
-    }
-    body.dark .project-picker {
-      background: #212e30;
-      border-color: #33484a;
-    }
-    .project-picker:hover { border-color: #2d3d42; }
-    body.dark .project-picker:hover { border-color: #8fa39b; }
-    .project-picker .pp-icon { font-size: 12px; opacity: 0.7; }
-    .project-picker select {
-      border: none;
-      background: transparent;
-      color: #1e2b34;
-      font-size: 12px;
-      font-weight: 600;
-      font-family: 'Inter', sans-serif;
-      outline: none;
-      cursor: pointer;
-      max-width: 130px;
-      padding: 4px 2px;
-      box-shadow: none;
-    }
-    body.dark .project-picker select { color: #dce6e2; }
-    .project-picker select:focus { box-shadow: none; }
-    .project-picker .pp-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: none;
-      background: #f4f6f5;
-      color: #5f7470;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    body.dark .project-picker .pp-btn {
-      background: #2a3a3c;
-      color: #8fa39b;
-    }
-    .project-picker .pp-btn:hover { background: #2d3d42; color: #ffffff; }
-    .project-picker .pp-btn.danger:hover { background: #ff6b5d; color: #ffffff; }
-
-    .stepper {
-      display: inline-flex;
-      align-items: center;
-      background: #f4f6f5;
-      border: 1px solid #dfe6e2;
-      border-radius: 40px;
-      overflow: hidden;
-      width: auto;
-      max-width: fit-content;
-    }
-    body.dark .stepper {
-      background: #212e30;
-      border-color: #33484a;
-    }
-
-    .thread-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      width: auto;
-      flex: 0 0 auto;
-    }
-    .thread-label {
-      font-family: 'Inter', sans-serif;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.6px;
-      color: #7a8f88;
-      white-space: nowrap;
-    }
-    .step-value {
-      width: 48px !important;
-      min-width: 32px !important;
-      max-width: 48px !important;
-      height: 30px !important;
-      flex: 0 0 48px !important;
-      border: none;
-      background: transparent;
-      text-align: center;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      font-weight: 700;
-      color: #ffb000 !important;
-      -webkit-text-fill-color: #ffb000 !important;
-      outline: none;
-      padding: 0;
-      -moz-appearance: textfield;
-      appearance: textfield;
-      caret-color: #ffb000;
-    }
-    .step-value:focus {
-      background: transparent;
-      color: #ffb000 !important;
-      -webkit-text-fill-color: #ffb000 !important;
-    }
-    body.dark .step-value:focus {
-      background: transparent;
-      color: #ffb000 !important;
-      -webkit-text-fill-color: #ffb000 !important;
-    }
-    .step-value::-webkit-outer-spin-button,
-    .step-value::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-
-    .step-btn {
-      width: 28px;
-      height: 30px;
-      flex: 0 0 28px;
-      border: none;
-      background: transparent;
-      color: #7a8f88;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      user-select: none;
-      font-family: 'Inter', sans-serif;
-      line-height: 1;
-    }
-    .step-btn:hover { background: #e3eae6; color: #1e2b34; }
-    body.dark .step-btn:hover { background: #2a3a3c; color: #dce6e2; }
-
-    table {
-      width: 100%;
-      border-collapse: separate;
-      border-spacing: 0 6px;
-      font-family: 'Inter', sans-serif;
-      font-size: 13px;
-    }
-    thead th {
-      text-align: left;
-      padding: 8px 12px;
-      color: #7a8f88;
-      font-weight: 600;
-      font-size: 10px;
-      text-transform: uppercase;
-      letter-spacing: 0.6px;
-    }
-    tbody td {
-      padding: 12px 12px;
-      background: #f9fbfa;
-      border: 1px solid #eef3f0;
-      border-radius: 12px;
-      vertical-align: middle;
-      contain: layout style paint;
-    }
-    body.dark tbody td {
-      background: #1a2224;
-      border-color: #24383a;
-    }
-    tbody tr:hover td {
-      background: #eef3f0;
-      border-color: #d4e0da;
-    }
-    body.dark tbody tr:hover td {
-      background: #212e30;
-      border-color: #33484a;
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 30px;
-      font-size: 10px;
-      font-weight: 600;
-      border: 1px solid #dfe6e2;
-      margin: 1px 4px 1px 0;
-      background: #f4f6f5;
-      color: #5f7470;
-    }
-    body.dark .badge {
-      border-color: #33484a;
-      background: #212e30;
-      color: #8fa39b;
-    }
-
-    .badge.type-http_service {
-      color: #1ba87f;
-      border-color: #a8e6d4;
-      background: #e6f9f3;
-    }
-    body.dark .badge.type-http_service {
-      color: #4ddbb5;
-      border-color: #1e3833;
-      background: #1e3833;
-    }
-    .badge.type-subdomain {
-      color: #4a5d63;
-      border-color: #c4d6d0;
-      background: #eef3f0;
-    }
-    body.dark .badge.type-subdomain {
-      color: #c4d6d0;
-      border-color: #3a4a4c;
-      background: #2a3a3c;
-    }
-    .badge.type-open_port {
-      color: #c76e2e;
-      border-color: #ffc9a8;
-      background: #ffede0;
-    }
-    body.dark .badge.type-open_port {
-      color: #ffb17d;
-      border-color: #4a2e1a;
-      background: #2e1f12;
-    }
-    .badge.type-js_file {
-      color: #7c3aed;
-      border-color: #d4b8f5;
-      background: #f2e8ff;
-    }
-    body.dark .badge.type-js_file {
-      color: #c792ea;
-      border-color: #3a2a4a;
-      background: #2a1f3a;
-    }
-    .badge.type-url {
-      color: #2563eb;
-      border-color: #bcd4f7;
-      background: #e8f0fe;
-    }
-    body.dark .badge.type-url {
-      color: #7cb0f7;
-      border-color: #1e3350;
-      background: #16233a;
-    }
-    .badge.type-directory {
-      color: #9333ea;
-      border-color: #d9b3ee;
-      background: #f4e8fc;
-    }
-    body.dark .badge.type-directory {
-      color: #c28ee8;
-      border-color: #3a234a;
-      background: #2a1a38;
-    }
-    .badge.type-finding {
-      color: #4a5d63;
-      border-color: #c4d6d0;
-      background: #eef3f0;
-    }
-    body.dark .badge.type-finding {
-      color: #c4d6d0;
-      border-color: #3a4a4c;
-      background: #2a3a3c;
-    }
-    .badge.type-device {
-      color: #0d9488;
-      border-color: #a7e0d7;
-      background: #e0f5f1;
-    }
-    body.dark .badge.type-device {
-      color: #66d9c4;
-      border-color: #1e3a36;
-      background: #1a2e2a;
-    }
-
-    .badge.sev-high {
-      color: #d9433a;
-      border-color: #ff9a90;
-      background: #ffe6e3;
-    }
-    body.dark .badge.sev-high {
-      color: #ff8a7a;
-      border-color: #4a1e1a;
-      background: #2e1a18;
-    }
-    .badge.sev-medium {
-      color: #4a5d63;
-      border-color: #c4d6d0;
-      background: #eef3f0;
-    }
-    body.dark .badge.sev-medium {
-      color: #c4d6d0;
-      border-color: #3a4a4c;
-      background: #2a3a3c;
-    }
-
-    .badge.status-redirect {
-      color: #b87400;
-      border-color: #ffd98a;
-      background: #fff4d9;
-    }
-    body.dark .badge.status-redirect {
-      color: #ffb000;
-      border-color: #4a3a12;
-      background: #2e2510;
-    }
-
-    .code-val {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      word-break: break-all;
-    }
-    .muted { color: #7a8f88; }
-    a.asset-link {
-      color: #0a7cff;
-      text-decoration: none;
-      text-decoration-color: rgba(10, 124, 255, 0.35);
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-    a.asset-link:hover { color: #0058c7; text-decoration-color: currentColor; }
-    a.asset-link:visited { color: #6a4bc4; }
-    body.dark a.asset-link {
-      color: #f2f7f5;
-      text-decoration: none;
-      text-decoration-thickness: 1.5px;
-      text-underline-offset: 3px;
-      text-decoration-color: rgba(77, 219, 181, 0.8);
-    }
-    body.dark a.asset-link:hover {
-      color: #4ddbb5;
-      text-decoration-color: #4ddbb5;
-    }
-    body.dark a.asset-link:visited { color: #ffb000; }
-    .empty-state {
-      text-align: center;
-      padding: 60px 20px;
-      color: #7a8f88;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-    }
-
-    .selection-bar {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-      padding: 10px 16px;
-      background: #eef3f0;
-      border: 1px solid #d4e0da;
-      border-radius: 24px;
-      flex-wrap: wrap;
-    }
-    body.dark .selection-bar {
-      background: #2a3a3c;
-      border-color: #3a4a4c;
-    }
-    .selection-bar .count {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: #2d3d42;
-      font-weight: 600;
-    }
-    body.dark .selection-bar .count { color: #c4d6d0; }
-    .selection-bar .hint {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #5f7470;
-      font-style: italic;
-    }
-    body.dark .selection-bar .hint { color: #8fa39b; }
-    .selection-bar .sep { width: 1px; height: 24px; background: #d4e0da; }
-    body.dark .selection-bar .sep { background: #3a4a4c; }
-
-    .projects-overview {
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .projects-overview-header {
-      display: flex;
-      align-items: baseline;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .projects-overview-title {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.4px;
-      color: #1e2b34;
-    }
-    body.dark .projects-overview-title { color: #dce6e2; }
-
-    .projects-overview-sub {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #7a8f88;
-    }
-
-    .projects-toolbar {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-bottom: 4px;
-    }
-
-    .projects-toolbar-count {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: #7a8f88;
-      font-weight: 600;
-    }
-
-    .projects-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 12px;
-    }
-
-    .project-card {
-      position: relative;
-      padding: 16px 18px;
-      background: #f9fbfa;
-      border: 1px solid #eef3f0;
-      border-radius: 16px;
-      cursor: pointer;
-      transition: border-color 0.12s, background 0.12s, transform 0.12s;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      min-height: 130px;
-    }
-    body.dark .project-card {
-      background: #1a2224;
-      border-color: #24383a;
-    }
-    .project-card:hover {
-      border-color: #2d3d42;
-      background: #eef3f0;
-      transform: translateY(-2px);
-    }
-    body.dark .project-card:hover {
-      border-color: #8fa39b;
-      background: #212e30;
-    }
-
-    .project-card.selected-for-delete {
-      border-color: #ff6b5d;
-      background: rgba(255, 107, 93, 0.06);
-    }
-    body.dark .project-card.selected-for-delete {
-      background: rgba(255, 107, 93, 0.10);
-      border-color: #ff6b5d;
-    }
-
-    .project-card-check {
-      position: absolute;
-      top: 14px;
-      left: 14px;
-      width: 18px;
-      height: 18px;
-      accent-color: #ff6b5d;
-      cursor: pointer;
-      z-index: 2;
-    }
-
-    .project-card-top {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .project-card-icon {
-      width: 32px;
-      height: 32px;
-      border-radius: 10px;
-      background: #eef3f0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-      flex-shrink: 0;
-    }
-    body.dark .project-card-icon { background: #2a3a3c; }
-
-    .project-card-name {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      font-weight: 600;
-      color: #1e2b34;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      flex: 1;
-      min-width: 0;
-    }
-    body.dark .project-card-name { color: #dce6e2; }
-
-    .project-card-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #7a8f88;
-    }
-
-    .project-card-stat b {
-      color: #2d3d42;
-      font-weight: 700;
-      margin-right: 3px;
-    }
-    body.dark .project-card-stat b { color: #c4d6d0; }
-
-    .project-card-stat.ok b { color: #1ba87f; }
-    body.dark .project-card-stat.ok b { color: #4ddbb5; }
-
-    .project-card-stat.bad b { color: #d9433a; }
-    body.dark .project-card-stat.bad b { color: #ff8a7a; }
-
-    .project-card-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: auto;
-      padding-top: 4px;
-    }
-
-    .project-card-last {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 10px;
-      color: #7a8f88;
-      opacity: 0.85;
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .project-card-footer .pc-action-btn {
-      opacity: 0;
-      transition: opacity 0.15s ease;
-      flex-shrink: 0;
-    }
-
-    .project-card:hover .project-card-footer .pc-action-btn {
-      opacity: 1;
-    }
-
-    .pc-action-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
-      border: 1px solid #dfe6e2;
-      background: #ffffff;
-      color: #5f7470;
-      font-size: 12px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.12s;
-      padding: 0;
-      line-height: 1;
-    }
-    body.dark .pc-action-btn {
-      background: #212e30;
-      border-color: #33484a;
-      color: #8fa39b;
-    }
-    .pc-action-btn.danger:hover {
-      background: #ff6b5d;
-      color: #ffffff;
-      border-color: #ff6b5d;
-    }
-
-    .projects-empty {
-      padding: 60px 24px;
-      text-align: center;
-      border: 1px dashed #dfe6e2;
-      border-radius: 20px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      background: #f9fbfa;
-    }
-    body.dark .projects-empty {
-      border-color: #33484a;
-      background: #1a2224;
-    }
-
-    .projects-empty-em { font-size: 38px; opacity: 0.7; }
-
-    .projects-empty-title {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 15px;
-      font-weight: 700;
-      color: #1e2b34;
-    }
-    body.dark .projects-empty-title { color: #dce6e2; }
-
-    .projects-empty-sub {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
-      color: #7a8f88;
-      margin-bottom: 8px;
-    }
-
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 1000;
-      padding: 20px;
-    }
-    .modal-content {
-      max-width: 90%;
-      max-height: 90%;
-      background: #ffffff;
-      border-radius: 24px;
-      padding: 24px;
-      position: relative;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
-    }
-    body.dark .modal-content { background: #1e282b; }
-    .prompt-card { width: 440px; max-width: 92vw; padding: 32px; }
-    .prompt-card-title {
-      font-size: 17px;
-      font-weight: 700;
-      letter-spacing: -0.2px;
-      margin-bottom: 18px;
-    }
-    .prompt-card-input {
-      width: 100%;
-      box-sizing: border-box;
-      font-size: 15px;
-      padding: 13px 16px;
-      border-radius: 12px;
-      border: 1px solid #dfe6e2;
-      background: #f4f6f5;
-      outline: none;
-      transition: border-color 0.12s, box-shadow 0.12s;
-      color: #1e2b34;
-    }
-    .prompt-card-input:focus {
-      border-color: #2d3d42;
-      box-shadow: 0 0 0 4px rgba(45, 61, 66, 0.18);
-    }
-    body.dark .prompt-card-input {
-      background: #212e30;
-      border-color: #33484a;
-      color: #e6efe9;
-    }
-    .modal-content img { max-width: 100%; max-height: 70vh; border-radius: 16px; }
-    .modal-close {
-      position: absolute;
-      top: -12px;
-      right: -12px;
-      background: #ff6b5d;
-      color: #ffffff;
-      border: none;
-      border-radius: 50%;
-      width: 34px;
-      height: 34px;
-      font-size: 18px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .modal-close:hover { background: #ff4433; }
-
-    .btn-success.small { font-size: 11px; padding: 4px 14px; }
-
-    .history-toggle-btn {
-      background: #ffffff;
-      border: 1px solid #dfe6e2;
-      color: #5f7470;
-      padding: 7px 14px;
-      border-radius: 40px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      font-family: 'Inter', sans-serif;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      white-space: nowrap;
-      transition: border-color 0.12s, color 0.12s, background 0.12s;
-    }
-    body.dark .history-toggle-btn {
-      background: #212e30;
-      border-color: #33484a;
-      color: #8fa39b;
-    }
-    .history-toggle-btn:hover {
-      border-color: #2d3d42;
-      color: #2d3d42;
-      background: #eef3f0;
-    }
-    body.dark .history-toggle-btn:hover {
-      border-color: #8fa39b;
-      color: #dce6e2;
-      background: #2a3a3c;
-    }
-    .history-toggle-btn.active {
-      background: #2d3d42;
-      border-color: #2d3d42;
-      color: #ffffff;
-    }
-    body.dark .history-toggle-btn.active {
-      background: #3d4d52;
-      border-color: #3d4d52;
-      color: #ffffff;
-    }
-
-    .history-drawer {
-      position: fixed;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: 380px;
-      max-width: 88vw;
-      background: #ffffff;
-      border-left: 1px solid #dfe6e2;
-      box-shadow: -16px 0 40px rgba(0, 0, 0, 0.12);
-      transform: translateX(105%);
-      transition: transform 0.22s ease-out;
-      z-index: 999;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    body.dark .history-drawer {
-      background: #1a2224;
-      border-left-color: #24383a;
-      box-shadow: -16px 0 40px rgba(0, 0, 0, 0.6);
-    }
-    .history-drawer.open { transform: translateX(0); }
-    .history-drawer-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 20px 22px;
-      border-bottom: 1px solid #eef3f0;
-    }
-    body.dark .history-drawer-header { border-bottom-color: #24383a; }
-    .history-drawer-header h3 {
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.2px;
-      color: #1e2b34;
-    }
-    body.dark .history-drawer-header h3 { color: #dce6e2; }
-    .history-drawer-close {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      border: 1px solid #dfe6e2;
-      background: #ffffff;
-      color: #5f7470;
-      font-size: 16px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.12s, color 0.12s, border-color 0.12s;
-    }
-    body.dark .history-drawer-close {
-      border-color: #33484a;
-      background: #212e30;
-      color: #8fa39b;
-    }
-    .history-drawer-close:hover {
-      background: #ff6b5d;
-      border-color: #ff6b5d;
-      color: #ffffff;
-    }
-    .history-drawer-body {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .history-drawer-item {
-      padding: 14px 16px;
-      background: #f9fbfa;
-      border: 1px solid #eef3f0;
-      border-radius: 12px;
-      cursor: pointer;
-      transition: border-color 0.12s, background 0.12s;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-    body.dark .history-drawer-item {
-      background: #212e30;
-      border-color: #24383a;
-    }
-    .history-drawer-item:hover {
-      border-color: #2d3d42;
-      background: #eef3f0;
-    }
-    body.dark .history-drawer-item:hover {
-      border-color: #8fa39b;
-      background: #2a3a3c;
-    }
-    .history-drawer-item .hd-target {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-      font-weight: 600;
-      color: #1e2b34;
-      word-break: break-all;
-    }
-    body.dark .history-drawer-item .hd-target { color: #dce6e2; }
-    .history-drawer-item .hd-meta {
-      font-size: 10px;
-      color: #7a8f88;
-      margin-top: 4px;
-      display: flex;
-      gap: 8px;
-      font-family: 'JetBrains Mono', monospace;
-    }
-
-    .history-status-badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 3px 10px;
-      border-radius: 30px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
-      text-transform: uppercase;
-      border: 1px solid;
-      white-space: nowrap;
-      font-family: 'JetBrains Mono', monospace;
-      flex-shrink: 0;
-    }
-    .history-status-badge.completed {
-      color: #1ba87f;
-      border-color: #a8e6d4;
-      background: #e6f9f3;
-    }
-    body.dark .history-status-badge.completed {
-      color: #4ddbb5;
-      border-color: #1e3833;
-      background: #1e3833;
-    }
-    .history-status-badge.running {
-      color: #b57a00;
-      border-color: #ffdf99;
-      background: #fff4d6;
-    }
-    body.dark .history-status-badge.running {
-      color: #ffb000;
-      border-color: #4a3d1a;
-      background: #2a2418;
-    }
-    .history-status-badge.failed {
-      color: #d9433a;
-      border-color: #ff9a90;
-      background: #ffe6e3;
-    }
-    body.dark .history-status-badge.failed {
-      color: #ff8a7a;
-      border-color: #4a1e1a;
-      background: #2e1a18;
-    }
-
-    .history-drawer-empty {
-      text-align: center;
-      padding: 60px 20px;
-      color: #7a8f88;
-      font-size: 13px;
-      font-family: 'JetBrains Mono', monospace;
-    }
-    .drawer-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.25);
-      z-index: 998;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease;
-    }
-    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
-
-    .history-panel { display: none; }
+    body.dark .stage-progress-dot { background: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25); }
+    @keyframes sp-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+    .stage-progress-stage {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;
+      color: #0284c7; letter-spacing: 0.02em;
+    }
+    body.dark .stage-progress-stage { color: #38bdf8; }
+    .stage-progress-detail {
+      font-size: 11px; color: #5b6b73; flex: 1; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    body.dark .stage-progress-detail { color: #9fb0b8; }
+    .stage-progress-count {
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600;
+      color: #1e2b34; flex-shrink: 0;
+    }
+    body.dark .stage-progress-count { color: #f2f2f2; }
   </style>
 </head>
 <body>
@@ -1430,11 +125,16 @@
       }
     }
 
+    const AppIcon = (name, size = 16) =>
+      window.Icons && window.Icons[name]
+        ? React.createElement(window.Icons[name], { size })
+        : null;
+
     const STAGES = [
       { id: "subdomain_enum", label: "subdomain_enum", hint: "wildcard only" },
       { id: "url_collect", label: "url_collect", hint: "passive" },
       { id: "katana_crawl", label: "katana_crawl", hint: "active" },
-      { id: "dir_fuzz", label: "dir_fuzz", hint: "ffuf/feroxbuster" },
+      { id: "dir_fuzz", label: "dir_fuzz", hint: "ffuf/ferox/dirsearch" },
       { id: "device_scan", label: "device_scan", hint: "cidr only" },
       { id: "port_scan", label: "port_scan", hint: "port + nmap" },
       { id: "http_probe", label: "http_probe", hint: "" },
@@ -1446,6 +146,12 @@
       { id: "cidr", label: "CIDR" },
     ];
 
+    const ASSET_TYPES = [
+      "subdomain", "ip", "http_service", "open_port", "url",
+      "js_file", "directory", "finding", "device", "url_status",
+    ];
+    const STATUS_CODES = ["200", "201", "204", "301", "302", "307", "308", "401", "403", "404", "500"];
+
     const truncateTarget = (target) => {
       if (!target) return '';
       const parts = target.split(',').map(p => p.trim()).filter(Boolean);
@@ -1456,8 +162,6 @@
       return `${shortFirst} +${parts.length - 1}`;
     };
 
-    /* Map a recon stage id to an asset badge type so scan-history chips
-       reuse the exact same colour palette as the asset table. */
     const stageBadgeType = (stage) => {
       switch (stage) {
         case "subdomain_enum": return "subdomain";
@@ -1487,19 +191,12 @@
           d = new Date(s);
         }
         if (isNaN(d.getTime())) return String(iso);
-
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
         const datePart = d.toLocaleDateString(undefined, {
-          timeZone: tz,
-          year: "numeric",
-          month: "short",
-          day: "numeric",
+          timeZone: tz, year: "numeric", month: "short", day: "numeric",
         });
         const timePart = d.toLocaleTimeString(undefined, {
-          timeZone: tz,
-          hour: "2-digit",
-          minute: "2-digit",
+          timeZone: tz, hour: "2-digit", minute: "2-digit",
         });
         return `${datePart}, ${timePart}`;
       } catch {
@@ -1508,6 +205,64 @@
     };
 
     const { useState, useEffect, useRef } = React;
+
+    function DopSelect({ value, options, onChange, ariaLabel, style }) {
+      const [open, setOpen] = useState(false);
+      const ref = useRef(null);
+
+      useEffect(() => {
+        if (!open) return;
+        const onDown = (e) => {
+          if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+        document.addEventListener("mousedown", onDown);
+        document.addEventListener("keydown", onKey);
+        return () => {
+          document.removeEventListener("mousedown", onDown);
+          document.removeEventListener("keydown", onKey);
+        };
+      }, [open]);
+
+      const selected = options.find(o => String(o.value) === String(value));
+
+      return React.createElement(
+        "div", { className: "dop-select-wrap", ref, style },
+        React.createElement(
+          "button", {
+            type: "button",
+            className: `dop-select-trigger ${open ? "open" : ""}`,
+            onClick: () => { haptic(); setOpen(o => !o); },
+            "aria-haspopup": "listbox",
+            "aria-expanded": open,
+            "aria-label": ariaLabel || "Select",
+          },
+          React.createElement("span", { className: "dop-select-value" }, selected ? selected.label : ""),
+          React.createElement("span", { className: "dop-select-chevron" })
+        ),
+        open && React.createElement(
+          "div", { className: "dop-select-menu", role: "listbox" },
+          options.map(opt => {
+            const isSel = String(opt.value) === String(value);
+            return React.createElement(
+              "div", {
+                key: opt.value,
+                role: "option",
+                "aria-selected": isSel,
+                className: `dop-select-option ${isSel ? "selected" : ""}`,
+                onClick: () => {
+                  haptic();
+                  onChange(opt.value);
+                  setOpen(false);
+                }
+              },
+              React.createElement("span", null, opt.label),
+              isSel && React.createElement("span", { className: "dop-select-check" }, "✓")
+            );
+          })
+        )
+      );
+    }
 
     function StageChain({ enabled, scopeMode, onToggle }) {
       const CIDR_STAGES = new Set(["device_scan", "port_scan"]);
@@ -1571,8 +326,7 @@
         ) : React.createElement(
           React.Fragment, null,
           React.createElement("input", {
-            ref: fileInputRef,
-            type: "file", accept: ".txt", onChange: handleFile, disabled: uploading,
+            ref: fileInputRef, type: "file", accept: ".txt", onChange: handleFile, disabled: uploading,
             style: { display: "none" }
           }),
           React.createElement(
@@ -1583,7 +337,7 @@
             },
             uploading
               ? React.createElement(React.Fragment, null, React.createElement("span", { className: "wordlist-spinner" }), "Uploading…")
-              : React.createElement(React.Fragment, null, "📥 Browse wordlist…")
+              : React.createElement(React.Fragment, null, AppIcon("Upload", 18), React.createElement("span", null, "Browse wordlist…"))
           ),
           React.createElement("div", { className: "muted", style: { fontSize: 11, marginTop: 6 } },
             "No file selected — bundled default will be used"
@@ -1592,16 +346,20 @@
       );
     }
 
-    function ThreadStepper({ value, onChange }) {
+    function ThreadStepper({ value, onChange, label, tooltip, min = 0, max = 100 }) {
       const repeatRef = useRef(null);
       const timeoutRef = useRef(null);
+      const valueRef = useRef(value);
+      valueRef.current = value;
 
       const step = (delta) => {
-        const next = Math.max(0, Math.min(100, (value ?? 15) + delta));
+        const next = Math.max(min, Math.min(max, (valueRef.current ?? 15) + delta));
+        valueRef.current = next;
         onChange(next);
       };
 
       const startRepeat = (delta) => {
+        stopRepeat();
         haptic(6);
         step(delta);
         let count = 0;
@@ -1627,56 +385,108 @@
       useEffect(() => () => stopRepeat(), []);
 
       return React.createElement(
-        "div", { className: "thread-control", title: "Threads used by ffuf / feroxbuster / dirsearch / python fuzzer" },
-        React.createElement("span", { className: "thread-label" }, "FUZZ-Thread"),
+        "div", { className: "thread-control", title: tooltip || "Threads" },
+        React.createElement("span", { className: "thread-label" }, label || "FUZZ-Thread"),
         React.createElement(
           "div", { className: "stepper" },
           React.createElement(
             "button", {
               className: "step-btn",
-              onClick: () => { haptic(6); step(-1); },
-              onMouseDown: () => startRepeat(-1),
-              onMouseUp: stopRepeat,
-              onMouseLeave: stopRepeat,
-              onTouchStart: () => startRepeat(-1),
-              onTouchEnd: stopRepeat,
-              "aria-label": "Decrease threads"
+              onClick: (e) => { if (e.detail === 0) { haptic(6); step(-1); } },
+              onPointerDown: (e) => { if (e.button === 0 || e.pointerType !== "mouse") startRepeat(-1); },
+              onPointerUp: stopRepeat, onPointerLeave: stopRepeat, onPointerCancel: stopRepeat,
+              "aria-label": "Decrease"
             },
-            "−"
+            AppIcon("Minus", 18),
           ),
           React.createElement("input", {
-            type: "text",
-            inputMode: "numeric",
-            className: "step-value",
+            type: "text", inputMode: "numeric", className: "step-value",
             value: value ?? 15,
             onChange: (e) => {
               const raw = e.target.value.replace(/\D/g, "");
-              if (raw === "") { onChange(0); return; }
+              if (raw === "") { onChange(min); return; }
               const n = parseInt(raw, 10);
-              onChange(Math.max(0, Math.min(100, isNaN(n) ? 0 : n)));
+              onChange(Math.max(min, Math.min(max, isNaN(n) ? min : n)));
             },
-            onBlur: (e) => {
-              if (e.target.value === "") onChange(15);
-            },
+            onBlur: (e) => { if (e.target.value === "") onChange(min); },
             onKeyDown: (e) => {
               if (e.key === "ArrowUp") { e.preventDefault(); haptic(4); step(1); }
               if (e.key === "ArrowDown") { e.preventDefault(); haptic(4); step(-1); }
               if (e.key === "Enter") e.target.blur();
             },
-            "aria-label": "Thread count"
+            "aria-label": label || "Value"
           }),
           React.createElement(
             "button", {
               className: "step-btn",
-              onClick: () => { haptic(6); step(1); },
-              onMouseDown: () => startRepeat(1),
-              onMouseUp: stopRepeat,
-              onMouseLeave: stopRepeat,
-              onTouchStart: () => startRepeat(1),
-              onTouchEnd: stopRepeat,
-              "aria-label": "Increase threads"
+              onClick: (e) => { if (e.detail === 0) { haptic(6); step(1); } },
+              onPointerDown: (e) => { if (e.button === 0 || e.pointerType !== "mouse") startRepeat(1); },
+              onPointerUp: stopRepeat, onPointerLeave: stopRepeat, onPointerCancel: stopRepeat,
+              "aria-label": "Increase"
             },
-            "+"
+            AppIcon("Plus", 18),
+          )
+        )
+      );
+    }
+
+    function MultiSelect({ options, selected, onChange, label, placeholder }) {
+      const [open, setOpen] = useState(false);
+      const ref = useRef(null);
+
+      useEffect(() => {
+        if (!open) return;
+        const onClick = (e) => {
+          if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+        };
+        document.addEventListener("mousedown", onClick);
+        return () => document.removeEventListener("mousedown", onClick);
+      }, [open]);
+
+      const toggle = (opt) => {
+        haptic(6);
+        const next = new Set(selected);
+        if (next.has(opt)) next.delete(opt);
+        else next.add(opt);
+        onChange(next);
+      };
+
+      const clearAll = () => { haptic(); onChange(new Set()); };
+      const count = selected.size;
+
+      return React.createElement(
+        "div", { className: "multi-select", ref },
+        React.createElement(
+          "div", {
+            className: `multi-select-trigger ${open ? "open" : ""}`,
+            onClick: () => { haptic(); setOpen(o => !o); },
+            title: label
+          },
+          React.createElement("span", { style: { display: "inline-flex", alignItems: "center", gap: 6 } },
+            count === 0 ? placeholder || "All" : `${label}: ${count}`,
+            count > 0 && React.createElement("span", { className: "ms-count" }, count)
+          ),
+          React.createElement("span", { className: "dop-select-chevron" })
+        ),
+        open && React.createElement(
+          "div", { className: "multi-select-menu" },
+          options.map(opt => React.createElement(
+            "div", {
+              key: opt, className: "ms-item",
+              onClick: (e) => { e.stopPropagation(); toggle(opt); }
+            },
+            React.createElement("input", {
+              type: "checkbox", checked: selected.has(opt),
+              onChange: () => toggle(opt), onClick: e => e.stopPropagation(),
+            }),
+            React.createElement("span", null, opt)
+          )),
+          count > 0 && React.createElement(
+            "div", {
+              className: "ms-clear",
+              onClick: (e) => { e.stopPropagation(); clearAll(); }
+            },
+            "Clear selection"
           )
         )
       );
@@ -1696,7 +506,7 @@
       const hasSelection = selectedCount > 0;
       const disabled = running || (!config.target && !hasSelection);
       const label = running
-        ? "⏳ Running…"
+        ? " Running…"
         : hasSelection
           ? ` Run on ${selectedCount} selected`
           : " Run Recon Chain";
@@ -1707,36 +517,19 @@
           "div", { style: { display: "flex", alignItems: "center" } },
           React.createElement(
             "div", { className: "brand" },
-            React.createElement("span", { className: "brand-mark" }, "recon⛓"),
+            React.createElement("span", { className: "brand-mark" }, "Recon⛓"),
             React.createElement("span", { className: "brand-sub" }, "multi‑scan"),
-            React.createElement("span", {
-              style: {
-                fontSize: 10,
-                fontWeight: 600,
-                color: "#ffffff",
-                background: "#3b7a68",
-                padding: "2px 7px",
-                borderRadius: 4,
-                marginLeft: 0,
-                letterSpacing: 0.4,
-                display: "inline-block"
-              }
-            }, "v3")
+            React.createElement("span", { className: "brand-version" }, "v4")
           ),
           React.createElement(
-            "div", { className: "theme-switch" },
-            React.createElement("span", { className: "label" }, darkMode ? "🌙" : "☀️"),
+            "div", { className: "theme-switch", title: darkMode ? "Switch to light mode" : "Switch to dark mode" },
             React.createElement(
               "div", { className: "toggle-track", onClick: () => { haptic(); setDarkMode(!darkMode); } },
-              React.createElement("div", { className: "thumb" })
+              React.createElement("div", { className: "thumb" }, darkMode ? AppIcon("Moon", 20) : AppIcon("Sun", 20))
             )
           )
         ),
-        React.createElement(
-          "div", { style: { fontSize: 9, opacity: 0.4, letterSpacing: 0.3, marginTop: -16 } },
-          "@mithun-jana"
-        ),
-
+        React.createElement("div", { className: "brand-author" }, "@mithun-jana"),
         React.createElement(
           "div", null,
           React.createElement(
@@ -1780,24 +573,24 @@
           config.enabled_stages.includes("dir_fuzz") && React.createElement(
             "div", { className: "field" },
             React.createElement("label", null, "Fuzz Engine"),
-            React.createElement(
-              "select", {
-                value: config.fuzz_engine || "auto",
-                onChange: e => { haptic(); setConfig(c => ({ ...c, fuzz_engine: e.target.value })); }
-              },
-              React.createElement("option", { value: "auto" }, "Auto"),
-              React.createElement("option", { value: "feroxbuster" }, "feroxbuster"),
-              React.createElement("option", { value: "dirsearch" }, "dirsearch"),
-            )
+            React.createElement(DopSelect, {
+              value: config.fuzz_engine || "auto",
+              options: [
+                { value: "auto", label: "Auto" },
+                { value: "ffuf", label: "ffuf" },
+                { value: "feroxbuster", label: "feroxbuster" },
+                { value: "dirsearch", label: "dirsearch" },
+              ],
+              onChange: (v) => setConfig(c => ({ ...c, fuzz_engine: v })),
+              ariaLabel: "Fuzz Engine"
+            })
           )
         ),
-
         React.createElement(StageChain, {
           enabled: config.enabled_stages,
           scopeMode: config.scope_mode,
           onToggle: toggleStage
         }),
-
         React.createElement(
           "button", {
             className: "btn",
@@ -1809,7 +602,6 @@
       );
     }
 
-    // Turn an asset into a clickable http(s) URL, or null if it can't be opened in a browser.
     const assetHref = (a) => {
       const v = String(a.value || "").trim();
       if (!v) return null;
@@ -1835,7 +627,6 @@
       } catch (e) { return null; }
     };
 
-    // Badge color for an HTTP status code: 2xx green, 3xx amber, 4xx/5xx red, unknown plain.
     const statusBadgeClass = (code) => {
       const c = Number(code);
       if (!c) return "badge";
@@ -1882,10 +673,8 @@
         React.createElement("td", { className: "code-val" },
           assetHref(a)
             ? React.createElement("a", {
-                className: "asset-link",
-                href: assetHref(a),
-                target: "_blank",
-                rel: "noopener noreferrer",
+                className: "asset-link", href: assetHref(a),
+                target: "_blank", rel: "noopener noreferrer",
                 title: `Open ${assetHref(a)} in a new tab`,
                 onClick: (e) => e.stopPropagation()
               }, a.value)
@@ -1926,29 +715,17 @@
             hasScreenshot && React.createElement(
               "button", {
                 key: "screenshot",
-                className: "badge type-url",
+                className: "badge type-url screenshot-badge-btn",
                 style: { cursor: 'pointer' },
-                onClick: (e) => { e.stopPropagation();
-                  onViewScreenshot(a); }
+                onClick: (e) => { e.stopPropagation(); onViewScreenshot(a); }
               },
-              "📷 View Screenshot"
+              AppIcon("Screenshot", 15),
+              React.createElement("span", null, "View Screenshot")
             ),
-            statusCode && React.createElement(
-              "span", {
-                key: "status",
-                className: statusBadgeClass(statusCode)
-              },
-              `HTTP ${statusCode}`
-            ),
+            statusCode && React.createElement("span", { key: "status", className: statusBadgeClass(statusCode) }, `HTTP ${statusCode}`),
             tech && tech.length > 0 && tech.map(t => React.createElement("span", { key: t, className: "badge type-js_file" }, t)),
-            contentLength && contentLength > 0 && React.createElement(
-              "span", { key: "size", className: "badge type-url" },
-              sizeDisplay
-            ),
-            responseTime && responseTime > 0 && React.createElement(
-              "span", { key: "time", className: "badge type-http_service" },
-              `${responseTime} ms`
-            ),
+            contentLength && contentLength > 0 && React.createElement("span", { key: "size", className: "badge type-url" }, sizeDisplay),
+            responseTime && responseTime > 0 && React.createElement("span", { key: "time", className: "badge type-http_service" }, `${responseTime} ms`),
             title && React.createElement("span", { key: "title", className: "muted", style: { marginLeft: '4px' } }, title),
             port && !isPort && React.createElement("span", { key: "port", className: "badge" }, `port ${port}`),
             sev && sev !== "info" && React.createElement("span", { key: "severity", className: `badge sev-${sev}` }, sev),
@@ -1965,10 +742,7 @@
       const [value, setValue] = React.useState(initialValue || "");
       const inputRef = React.useRef(null);
       React.useEffect(() => {
-        if (inputRef.current) {
-          inputRef.current.focus();
-          inputRef.current.select();
-        }
+        if (inputRef.current) { inputRef.current.focus(); inputRef.current.select(); }
       }, []);
       const submit = () => {
         const trimmed = value.trim();
@@ -1981,11 +755,8 @@
           "div", { className: "modal-content prompt-card", onClick: e => e.stopPropagation() },
           React.createElement("div", { className: "prompt-card-title" }, title),
           React.createElement("input", {
-            ref: inputRef,
-            type: "text",
-            placeholder: placeholder || "",
-            value,
-            onChange: e => setValue(e.target.value),
+            ref: inputRef, type: "text", placeholder: placeholder || "",
+            value, onChange: e => setValue(e.target.value),
             onKeyDown: e => { if (e.key === "Enter") submit(); if (e.key === "Escape") onCancel(); },
             className: "prompt-card-input"
           }),
@@ -2025,8 +796,7 @@
             const blob = await res.blob();
             setImageUrl(URL.createObjectURL(blob));
             setLoading(false);
-          } catch (err) { setError(err.message);
-            setLoading(false); }
+          } catch (err) { setError(err.message); setLoading(false); }
         };
         fetchScreenshot();
         return () => { if (imageUrl) URL.revokeObjectURL(imageUrl); };
@@ -2050,10 +820,7 @@
     }
 
     class AppErrorBoundary extends React.Component {
-      constructor(props) {
-        super(props);
-        this.state = { error: null };
-      }
+      constructor(props) { super(props); this.state = { error: null }; }
       static getDerivedStateFromError(error) { return { error }; }
       componentDidCatch(error, info) { console.error("recon-chain UI crashed:", error, info); }
       render() {
@@ -2076,7 +843,6 @@
     }
 
     function App() {
-      // Light mode is the default. A choice made with the toggle is remembered.
       const [darkMode, setDarkMode] = useState(() => {
         try {
           const stored = localStorage.getItem('recon_theme_pref');
@@ -2097,6 +863,9 @@
         wordlist_id: null,
         wordlistName: null,
         fuzz_engine: "auto",
+        fuzz_recursive: false,
+        rate_limit_enabled: false,
+        rate_limit: 10,
         max_concurrency: 15,
       });
 
@@ -2104,37 +873,62 @@
       const [activeScanId, setActiveScanId] = useState(null);
       const [history, setHistory] = useState([]);
       const [projects, setProjects] = useState([]);
-      const [activeProjectId, setActiveProjectId] = useState(() => localStorage.getItem('recon_active_project') || "");
+
+      
+      const [activeProjectId, setActiveProjectId] = useState("");
+
       const [running, setRunning] = useState(false);
       const [screenshotAsset, setScreenshotAsset] = useState(null);
       const [confirmDialog, setConfirmDialog] = useState(null);
       const [promptDialog, setPromptDialog] = useState(null);
+
+      
+      const [stageProgress, setStageProgress] = useState(null);
       const [fuzzProgress, setFuzzProgress] = useState(null);
-      const [filters, setFilters] = useState({ type: "", search: "", status_code: "", tech: "" });
+
+      const [filters, setFilters] = useState({
+        search: "",
+        types: new Set(),
+        statuses: new Set(),
+      });
       const [selectedAssets, setSelectedAssets] = useState(new Set());
       const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
       const [deleteMode, setDeleteMode] = useState(false);
       const [selectedProjects, setSelectedProjects] = useState(new Set());
+      const [exportMenuOpen, setExportMenuOpen] = useState(false);
+      const exportRef = useRef(null);
 
       const filtersRef = useRef(filters);
       useEffect(() => { filtersRef.current = filters; }, [filters]);
 
+      useEffect(() => {
+        if (!exportMenuOpen) return;
+        const onClick = (e) => {
+          if (exportRef.current && !exportRef.current.contains(e.target)) setExportMenuOpen(false);
+        };
+        document.addEventListener("mousedown", onClick);
+        return () => document.removeEventListener("mousedown", onClick);
+      }, [exportMenuOpen]);
+
       useEffect(() => { fetchHistory(); fetchProjects(); }, []);
 
+      // NEW: on first mount, clear any persisted project selection so we start on "All projects"
       useEffect(() => {
-        localStorage.setItem('recon_active_project', activeProjectId || "");
-      }, [activeProjectId]);
+        try { localStorage.removeItem('recon_active_project'); } catch (e) {}
+      }, []);
 
       useEffect(() => {
         if (!activeProjectId) {
           setActiveScanId(null);
           setFuzzProgress(null);
+          setStageProgress(null);
           return;
         }
         const list = history.filter(h => String(h.project_id || "") === String(activeProjectId));
         if (list.length === 0) {
           setActiveScanId(null);
           setFuzzProgress(null);
+          setStageProgress(null);
           return;
         }
         const newest = list[0];
@@ -2187,6 +981,28 @@
         });
       };
 
+      const renameProject = (project) => {
+        setPromptDialog({
+          title: `Rename "${project.name}"`,
+          placeholder: "New project name",
+          confirmLabel: "Rename",
+          initialValue: project.name,
+          onSubmit: async (newName) => {
+            setPromptDialog(null);
+            try {
+              const res = await apiFetch(`${API}/projects/${project.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: newName }),
+              });
+              if (!res.ok) throw new Error(await res.text());
+              const updated = await res.json();
+              setProjects(list => list.map(p => String(p.id) === String(updated.id) ? updated : p));
+            } catch (e) { alert('Failed to rename project: ' + e.message); }
+          }
+        });
+      };
+
       const deleteProject = (projectId) => {
         setConfirmDialog({
           message: "Delete this project profile and ALL its scans? This cannot be undone.",
@@ -2209,33 +1025,37 @@
         if (!activeScanId) return;
         const handle = setTimeout(() => { fetchScanData(activeScanId); }, 300);
         return () => clearTimeout(handle);
-      }, [activeScanId, filters.type, filters.search, filters.status_code, filters.tech]);
+      }, [activeScanId, filters.search, filters.types, filters.statuses]);
 
+      // NEW: unified progress poller (all stages + dir_fuzz)
       useEffect(() => {
         const activeStatus = scans.find(s => s.id === activeScanId)?.scan?.status;
         if (!activeScanId || (activeStatus && activeStatus !== "running" && activeStatus !== "queued")) {
           setFuzzProgress(null);
+          setStageProgress(null);
           return;
         }
         let cancelled = false;
         const poll = async () => {
           try {
-            const res = await apiFetch(`${API}/scans/${activeScanId}/dir_fuzz_progress`);
+            const res = await apiFetch(`${API}/scans/${activeScanId}/progress`);
             if (!res.ok) return;
             const data = await res.json();
-            if (!cancelled) setFuzzProgress(data.active ? data : null);
+            if (!cancelled) {
+              setStageProgress(data && data.stage ? data : null);
+              setFuzzProgress(data && data.dir_fuzz ? data.dir_fuzz : null);
+            }
           } catch (e) { /* ignore */ }
         };
         poll();
-        const interval = setInterval(poll, 1500);
+        const interval = setInterval(poll, 1200);
         return () => { cancelled = true; clearInterval(interval); };
       }, [activeScanId, scans.find(s => s.id === activeScanId)?.scan?.status]);
 
       const fetchHistory = async () => {
         try {
           const res = await apiFetch(`${API}/scans`);
-          if (res.ok) { const data = await res.json();
-            setHistory(data); }
+          if (res.ok) { const data = await res.json(); setHistory(data); }
         } catch (e) { console.error('Failed to load history:', e); }
       };
 
@@ -2247,7 +1067,13 @@
           const summary = await s.json();
           const currentFilters = filtersRef.current;
           const params = new URLSearchParams();
-          Object.entries(currentFilters).forEach(([k, v]) => { if (v) params.set(k, v); });
+          if (currentFilters.search) params.set("search", currentFilters.search);
+          if (currentFilters.types && currentFilters.types.size > 0) {
+            params.set("type", Array.from(currentFilters.types).join(","));
+          }
+          if (currentFilters.statuses && currentFilters.statuses.size > 0) {
+            params.set("status_code", Array.from(currentFilters.statuses).join(","));
+          }
           const a = await apiFetch(`${API}/scans/${scanId}/assets?${params.toString()}`);
           let assets = await a.json();
           const seen = new Set();
@@ -2320,7 +1146,7 @@
 
       const submitScan = async (target, name, projectId) => {
         setRunning(true);
-        setFilters({ type: "", search: "", status_code: "", tech: "" });
+        setFilters({ search: "", types: new Set(), statuses: new Set() });
         setSelectedAssets(new Set());
 
         const payload = {
@@ -2330,6 +1156,9 @@
           enabled_stages: config.enabled_stages,
           wordlist_id: config.wordlist_id || null,
           fuzz_engine: config.fuzz_engine || "auto",
+          fuzz_recursive: !!config.fuzz_recursive,
+          rate_limit_enabled: !!config.rate_limit_enabled,
+          rate_limit: config.rate_limit || 0,
           max_concurrency: config.max_concurrency || 15,
         };
         try {
@@ -2354,15 +1183,19 @@
           setActiveScanId(data.id);
           fetchHistory();
           setRunning(false);
-          const pollInterval = setInterval(() => {
-            setScans(prev => {
-              const currentScan = prev.find(s => s.id === data.id);
-              if (currentScan && (currentScan.status === "completed" || currentScan.status === "failed")) {
-                clearInterval(pollInterval);
+
+          // NEW: self-cleaning poll interval
+          const pollInterval = setInterval(async () => {
+            let terminal = false;
+            try {
+              const r = await apiFetch(`${API}/scans/${data.id}`);
+              if (r.ok) {
+                const sd = await r.json();
+                if (sd.status === "completed" || sd.status === "failed") terminal = true;
               }
-              return prev;
-            });
+            } catch (e) { /* ignore */ }
             fetchScanData(data.id);
+            if (terminal) clearInterval(pollInterval);
           }, 1500);
         } catch (e) {
           alert("Could not reach the API at " + API + ". Is the backend running?");
@@ -2374,9 +1207,7 @@
         const target = overrides.target !== undefined ? overrides.target : config.target;
         const hasSelection = selectedAssets.size > 0;
 
-        if (!hasSelection && (!target || target.trim() === "")) {
-          return;
-        }
+        if (!hasSelection && (!target || target.trim() === "")) return;
 
         let finalTarget = target;
         let finalName = overrides.name !== undefined ? overrides.name : (truncateTarget(target) || target);
@@ -2401,8 +1232,7 @@
 
         if (!activeProjectId) {
           setPromptDialog({
-            title: projects.length === 0              ? "Create a project profile first"
-              : "Pick or create a project profile",
+            title: projects.length === 0 ? "Create a project profile first" : "Pick or create a project profile",
             placeholder: "e.g. xyz.com",
             confirmLabel: "Create & Run",
             onSubmit: async (name2) => {
@@ -2505,6 +1335,11 @@
         setConfig(c => c.max_concurrency === clamped ? c : { ...c, max_concurrency: clamped });
       };
 
+      const setRateLimit = (n) => {
+        const clamped = Math.max(0, Math.min(500, n));
+        setConfig(c => c.rate_limit === clamped ? c : { ...c, rate_limit: clamped });
+      };
+
       return React.createElement(
         "div", { className: "app" },
         React.createElement(Sidebar, {
@@ -2514,8 +1349,7 @@
         }),
         React.createElement(
           "div", { className: "main" },
-          React.createElement(
-            "div", { className: "topbar" },
+          React.createElement("div", { className: "topbar" },
             React.createElement(
               "div", null,
               React.createElement(
@@ -2530,7 +1364,6 @@
                   ? (activeScanData ? `scope: ${activeScanData.scope_mode} · ID: ${activeScanData.id}` : "run a new scan or load from history")
                   : `${projects.length} project${projects.length === 1 ? "" : "s"} · click a card to open`
               ),
-              /* NEW: show active scan's stages using asset badges */
               activeProjectId && activeScanData && Array.isArray(activeScanData.enabled_stages) && activeScanData.enabled_stages.length > 0 && React.createElement(
                 "div", { style: { display: "flex", flexWrap: "wrap", gap: 4, marginTop: 8 } },
                 activeScanData.enabled_stages.map(stage =>
@@ -2541,6 +1374,26 @@
                   }, stage)
                 )
               ),
+
+              // NEW: unified live stage-progress panel (works for ALL tools)
+              stageProgress && stageProgress.stage && React.createElement(
+                "div", { className: "stage-progress" },
+                React.createElement(
+                  "div", { className: "stage-progress-row" },
+                  React.createElement("span", { className: "stage-progress-dot" }),
+                  stageProgress.stage.stage && React.createElement("span", { className: "stage-progress-stage" },
+                    stageProgress.stage.stage
+                  ),
+                  React.createElement("span", { className: "stage-progress-detail" },
+                    stageProgress.stage.detail || "running…"
+                  ),
+                  React.createElement("span", { className: "stage-progress-count" },
+                    `${stageProgress.asset_count ?? stageProgress.stage.assets ?? 0} assets`
+                  )
+                )
+              ),
+
+              
               fuzzProgress && React.createElement(
                 "div", { className: "fuzz-progress", style: { marginTop: 8 } },
                 React.createElement(
@@ -2563,10 +1416,78 @@
                 "button", { className: "btn-danger", onClick: () => stopScan(activeScan.id), style: { fontSize: '11px', padding: '6px 14px' } },
                 "⏹ Stop Scan"
               ),
-              activeProjectId && activeAssets.length > 0 && React.createElement(
-                React.Fragment, null,
-                React.createElement("button", { className: "btn-success small", onClick: () => exportJSON(activeAssets, activeScanData) }, "JSON"),
-                React.createElement("button", { className: "btn-success small", onClick: () => exportCSV(activeAssets, activeScanData) }, "CSV")
+              activeProjectId && React.createElement(
+                "div", { className: "export-wrap", ref: exportRef },
+                React.createElement(
+                  "button", {
+                    className: `btn-success small export-trigger ${exportMenuOpen ? "open" : ""}`,
+                    onClick: () => { haptic(); setExportMenuOpen(o => !o); },
+                    title: "Export scan assets"
+                  },
+                  AppIcon("Filex", 20),
+                  React.createElement("span", null, "EXPORT"),
+                  React.createElement("span", { className: "dop-select-chevron" })
+                ),
+                exportMenuOpen && React.createElement(
+                  "div", { className: "export-menu" },
+                  React.createElement(
+                    "div", {
+                      className: "export-menu-item JSON",
+                      onClick: () => { haptic(); setExportMenuOpen(false); exportJSON(activeAssets, activeScanData); }
+                    },
+                    AppIcon("JSON", 20),
+                    React.createElement("span", null, "JSON")
+                  ),
+                  React.createElement(
+                    "div", {
+                      className: "export-menu-item CSV",
+                      onClick: () => { haptic(); setExportMenuOpen(false); exportCSV(activeAssets, activeScanData); }
+                    },
+                    AppIcon("Csv", 20),
+                    React.createElement("span", null, "csv")
+                  )
+                )
+              ),
+              React.createElement(
+                "div", { className: "project-picker", title: "Active project profile" },
+                React.createElement("span", { className: "pp-icon" }, AppIcon("Profile", 20)),
+                React.createElement(DopSelect, {
+                  value: activeProjectId || "",
+                  options: [
+                    { value: "", label: "All projects" },
+                    ...projects.map(p => ({ value: String(p.id), label: p.name }))
+                  ],
+                  onChange: (v) => { setActiveProjectId(v); },
+                  ariaLabel: "Active project profile"
+                }),
+                activeProjectId && React.createElement(
+                  "button", {
+                    className: "pp-btn",
+                    onClick: () => {
+                      haptic();
+                      const active = projects.find(p => String(p.id) === String(activeProjectId));
+                      if (active) renameProject(active);
+                    },
+                    title: "Rename this project"
+                  },
+                  AppIcon("Rename", 18),
+                ),
+                React.createElement(
+                  "button", {
+                    className: "pp-btn create",
+                    onClick: () => { haptic(); createProject(); },
+                    title: "New project profile"
+                  },
+                  AppIcon("Create", 18),
+                ),
+                activeProjectId && React.createElement(
+                  "button", {
+                    className: "pp-btn danger",
+                    onClick: () => { haptic(); deleteProject(activeProjectId); },
+                    title: "Delete this project"
+                  },
+                  AppIcon("Delete", 18),
+                )
               )
             )
           ),
@@ -2619,9 +1540,8 @@
                               setConfirmDialog(null);
                               const ids = Array.from(selectedProjects);
                               for (const id of ids) {
-                                try {
-                                  await apiFetch(`${API}/projects/${id}`, { method: "DELETE" });
-                                } catch (e) { /* continue */ }
+                                try { await apiFetch(`${API}/projects/${id}`, { method: "DELETE" }); }
+                                catch (e) { /* continue */ }
                               }
                               setProjects(list => list.filter(pr => !selectedProjects.has(String(pr.id))));
                               setScans(prev => prev.filter(s => !selectedProjects.has(String(s.scan?.project_id || ""))));
@@ -2647,7 +1567,7 @@
             projects.length === 0 ?
               React.createElement(
                 "div", { className: "projects-empty" },
-                React.createElement("div", { className: "projects-empty-em" }, "📁"),
+                React.createElement("div", { className: "projects-empty-em" }, AppIcon("Profile", 40)),
                 React.createElement("div", { className: "projects-empty-title" }, "No projects yet"),
                 React.createElement("div", { className: "projects-empty-sub" }, "Create your first project profile to start running scans."),
                 React.createElement("button", { className: "btn", onClick: () => { haptic(); createProject(); } }, "+ Create project")
@@ -2695,7 +1615,7 @@
                     }),
                     React.createElement(
                       "div", { className: "project-card-top" },
-                      React.createElement("div", { className: "project-card-icon" }, "📁"),
+                      React.createElement("div", { className: "project-card-icon" }, AppIcon("Profile", 32)),
                       React.createElement("div", { className: "project-card-name" }, p.name),
                       latest && React.createElement("span", { className: `history-status-badge ${latest.status}` }, latest.status)
                     ),
@@ -2719,11 +1639,19 @@
                       ),
                       !deleteMode && React.createElement(
                         "button", {
+                          className: "pc-action-btn",
+                          title: "Rename project",
+                          onClick: (e) => { e.stopPropagation(); haptic(); renameProject(p); }
+                        },
+                        AppIcon("Rename", 18),
+                      ),
+                      !deleteMode && React.createElement(
+                        "button", {
                           className: "pc-action-btn danger",
                           title: "Delete project",
                           onClick: (e) => { e.stopPropagation(); haptic(); deleteProject(p.id); }
                         },
-                        "🗑"
+                        AppIcon("Delete", 18),
                       )
                     )
                   );
@@ -2749,77 +1677,75 @@
               value: filters.search,
               onChange: e => setFilters(f => ({ ...f, search: e.target.value }))
             }),
-            React.createElement("select", {
-              value: filters.type,
-              onChange: e => setFilters(f => ({ ...f, type: e.target.value }))
-            },
-              React.createElement("option", { value: "" }, "All types"),
-              React.createElement("option", { value: "subdomain" }, "subdomain"),
-              React.createElement("option", { value: "ip" }, "ip"),
-              React.createElement("option", { value: "http_service" }, "http_service"),
-              React.createElement("option", { value: "open_port" }, "open_port"),
-              React.createElement("option", { value: "url" }, "url"),
-              React.createElement("option", { value: "js_file" }, "js_file"),
-              React.createElement("option", { value: "directory" }, "directory"),
-              React.createElement("option", { value: "finding" }, "finding"),
-              React.createElement("option", { value: "device" }, "device")
-            ),
-            React.createElement("input", {
-              placeholder: "Status code",
-              style: { width: 90 },
-              value: filters.status_code,
-              onChange: e => setFilters(f => ({ ...f, status_code: e.target.value }))
+            React.createElement(MultiSelect, {
+              options: ASSET_TYPES,
+              selected: filters.types,
+              onChange: (next) => setFilters(f => ({ ...f, types: next })),
+              label: "Type",
+              placeholder: "All types",
             }),
-            React.createElement("input", {
-              placeholder: "Tech (nginx)",
-              value: filters.tech,
-              onChange: e => setFilters(f => ({ ...f, tech: e.target.value }))
+            React.createElement(MultiSelect, {
+              options: STATUS_CODES,
+              selected: filters.statuses,
+              onChange: (next) => setFilters(f => ({ ...f, statuses: next })),
+              label: "Status",
+              placeholder: "Any status",
             }),
+
             config.enabled_stages.includes("dir_fuzz") && React.createElement("div", { className: "sep" }),
             config.enabled_stages.includes("dir_fuzz") && React.createElement(ThreadStepper, {
               value: config.max_concurrency ?? 15,
-              onChange: setConcurrency
+              onChange: setConcurrency,
+              label: "FUZZ-Thread",
+              tooltip: "Threads used by ffuf / feroxbuster / dirsearch",
+              min: 0, max: 100
+            }),
+            config.enabled_stages.includes("dir_fuzz") && React.createElement("div", { className: "sep" }),
+            config.enabled_stages.includes("dir_fuzz") && React.createElement(
+              "div", {
+                className: `toggle-pill ${config.fuzz_recursive ? "on" : "off"}`,
+                title: config.fuzz_recursive
+                  ? "Recursive fuzzing is ON — click to disable"
+                  : "Recursive fuzzing is OFF — click to enable",
+                onClick: () => { haptic(); setConfig(c => ({ ...c, fuzz_recursive: !c.fuzz_recursive })); }
+              },
+              React.createElement("span", { className: "toggle-pill-dot" }),
+              config.fuzz_recursive ? "Recursive ON" : "Recursive OFF"
+            ),
+            config.enabled_stages.includes("dir_fuzz") && React.createElement(
+              "div", {
+                className: `toggle-pill ${config.rate_limit_enabled ? "on" : "off"}`,
+                title: config.rate_limit_enabled
+                  ? "Rate limit is ON — click to disable"
+                  : "Rate limit is OFF — click to enable",
+                onClick: () => { haptic(); setConfig(c => ({ ...c, rate_limit_enabled: !c.rate_limit_enabled })); }
+              },
+              React.createElement("span", { className: "toggle-pill-dot" }),
+              config.rate_limit_enabled ? "Rate ON" : "Rate OFF"
+            ),
+            config.enabled_stages.includes("dir_fuzz") && config.rate_limit_enabled && React.createElement(ThreadStepper, {
+              value: config.rate_limit ?? 10,
+              onChange: setRateLimit,
+              label: "REQ/S",
+              tooltip: "Requests per second (0 = unlimited)",
+              min: 0, max: 500
             }),
             React.createElement("div", { className: "sep" }),
 
-            React.createElement("button", { className: "btn-ghost", onClick: () => { haptic(); activeScanId && fetchScanData(activeScanId); } }, "Refresh"),
-
             React.createElement(
-              "div", { className: "project-picker" },
-              React.createElement("span", { className: "pp-icon" }, "📁"),
-              React.createElement(
-                "select", {
-                  value: activeProjectId || "",
-                  onChange: e => { haptic(); setActiveProjectId(e.target.value); }
-                },
-                React.createElement("option", { value: "" }, "All projects"),
-                projects.map(p => React.createElement("option", { key: p.id, value: p.id }, p.name))
-              ),
-              React.createElement(
-                "button", {
-                  className: "pp-btn",
-                  onClick: () => { haptic(); createProject(); },
-                  title: "New project profile"
-                },
-                "+"
-              ),
-              activeProjectId && React.createElement(
-                "button", {
-                  className: "pp-btn danger",
-                  onClick: () => { haptic(); deleteProject(activeProjectId); },
-                  title: "Delete this project"
-                },
-                "🗑"
-              )
-            ),
-
-            React.createElement(
-              "button", {
+              "button",
+              {
                 className: `history-toggle-btn ${historyDrawerOpen ? "active" : ""}`,
-                onClick: () => { haptic(); setHistoryDrawerOpen(o => !o); },
-                title: "Toggle scan history panel"
+                onClick: () => { haptic(); setHistoryDrawerOpen(o => !o); }
               },
-              "📜 History"
+              AppIcon("History", 16),
+              React.createElement("span", null, "History"),
+              (activeProjectId ? filteredHistory.length : history.length) > 0 &&
+                React.createElement(
+                  "span",
+                  { className: "history-count" },
+                  activeProjectId ? filteredHistory.length : history.length
+                )
             )
           ),
 
@@ -2898,7 +1824,7 @@
           "div", { className: `history-drawer ${historyDrawerOpen ? "open" : ""}` },
           React.createElement(
             "div", { className: "history-drawer-header" },
-            React.createElement("h3", null, "📜 Scan History"),
+            React.createElement("h3", null, AppIcon("History", 20), React.createElement("span", null, "Scan History")),
             React.createElement(
               "button", {
                 className: "history-drawer-close",
@@ -2914,20 +1840,17 @@
               React.createElement("div", { className: "history-drawer-empty" }, "No scans yet") :
               filteredHistory.map((scan, idx) => React.createElement(
                 "div", {
-                  key: idx,
-                  className: "history-drawer-item",
+                  key: idx, className: "history-drawer-item",
                   onClick: () => { haptic(); loadHistory(scan); }
                 },
                 React.createElement(
-                  "div",
-                  { style: { minWidth: 0, flex: 1 } },
+                  "div", { style: { minWidth: 0, flex: 1 } },
                   React.createElement("div", { className: "hd-target" }, truncateTarget(scan.name || scan.target)),
                   React.createElement(
                     "div", { className: "hd-meta" },
                     React.createElement("span", null, formatTime(scan.created_at || scan.timestamp)),
                     React.createElement("span", null, `${scan.asset_count || 0} assets`)
                   ),
-                  /* NEW: stage badges — reuse the same `.badge type-*` styles as the asset table */
                   Array.isArray(scan.enabled_stages) && scan.enabled_stages.length > 0 && React.createElement(
                     "div", { style: { display: "flex", flexWrap: "wrap", gap: 4, marginTop: 8 } },
                     scan.enabled_stages.map(stage =>
